@@ -31,9 +31,8 @@ other terminals provide. Performance results are reported separately in
   never save or automatically restore terminal content or processes.
 - Single cursor ownership across tabs and visible splits, including immediate
   invalidation of the previously focused pane after Command-T or focus changes.
-- A non-destructive `t benchmark` command that measures the running app with
-  its active visual config and reports version, memory, throughput, and
-  offscreen paint FPS.
+- An inline `termatica bench` command with live progress, parser throughput,
+  offscreen paint timings and optional cross-terminal comparisons.
 - Session-local Metal failure quarantine keeps automatic AppKit fallback stable
   across display and lifecycle recovery without exposing maintenance commands in
   the everyday CLI.

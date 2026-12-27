@@ -1,5 +1,6 @@
 #!/bin/zsh
 set -u
+umask 077
 set -o pipefail
 
 benchmark_mode=${1:-termatica}
@@ -47,12 +48,36 @@ stop_pid() {
 }
 
 cleanup() {
-  printf '\033[r\033[0m\033[?25h'
+  if (( interactive && !finished )); then printf "\r\033[2K"; fi
   local pid
   for pid in $launched_pids; do stop_pid "$pid"; done
   rm -rf -- "$work"
 }
-trap cleanup EXIT INT TERM HUP
+interactive=0
+finished=0
+if [[ -t 1 && ${TERM:-} != dumb ]]; then interactive=1; fi
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+if [[ $repetitions != <1-100> || $timeout_seconds != <1-3600> ]]; then
+  print -u2 "Invalid repetitions (1-100) or timeout (1-3600)"
+  exit 2
+fi
+cols=${COLUMNS:-80}
+if (( interactive )); then
+  dimensions=$(stty size < /dev/tty 2>/dev/null) && cols=${dimensions##* }
+fi
+[[ $cols == <1-> ]] || cols=80
+progress() {
+  (( interactive )) || return 0
+  local completed=$1 label=${2/Wezterm/WezTerm}
+  local size=20 bar='' i
+  (( cols < 55 )) && size=10
+  for ((i=0;i<size;i++)); do
+    if (( i < size*completed/(2*total_terminals) )); then bar+='━'; else bar+='─'; fi
+  done
+  printf '\r\033[2K[%s] %3d%%' "$bar" "$((100*completed/(2*total_terminals)))"
+  if (( cols >= 40 )); then printf '  %s' "$label"; fi
+}
 
 mkdir -p "$output" || exit 1
 # Isolated benchmark terminals never need the caller's working directory. This
@@ -83,6 +108,7 @@ write_runner() {
     printf ' %q' $cases
     printf ' > %q 2>&1\n' "$parser"
     print 'parser_status=$?'
+    printf ': > %q\n' "$runner.parsed"
     printf '%q __benchmark__ --render --repetitions %q' "$kitten" "$repetitions"
     printf ' %q' $cases
     printf ' > %q 2>&1\n' "$render"
@@ -111,10 +137,14 @@ wait_for_ghostty_process() {
 }
 
 wait_for_done() {
-  local done_file=$1 pid=${2:-} ticks=$((timeout_seconds * 4)) index
+  local done_file=$1 pid=${2:-} ticks=$((timeout_seconds * 4)) index rendered=0
   for ((index=0; index<ticks; index++)); do
+    if [[ -e $runner.parsed && $rendered == 0 ]]; then
+      progress $((number*2-1)) "${(C)name} render"
+      rendered=1
+    fi
     [[ -e $done_file ]] && return 0
-    if [[ $pid == <-> ]] && ! kill -0 "$pid" 2>/dev/null; then return 1; fi
+    if [[ $pid == <-> ]] && ! kill -0 "$pid" 2>/dev/null; then [[ -e $done_file ]]; return; fi
     sleep 0.25
   done
   return 1
@@ -136,23 +166,22 @@ run_external() {
   local pid= launch_log="$output/$name-app.log"
   parser_files[$name]=$parser
   render_files[$name]=$render
+  progress $((number*2-2)) "${(C)name} parse"
   if [[ ! -x $executable ]]; then
     states[$name]=MISSING
     return 0
   fi
   write_runner "$runner" "$parser" "$render" "$started_file" "$done_file" "$status_file"
-  printf '\r  [%s/%s] %-10s starting fresh workloads...\033[K' "$number" "$total_terminals" "${(C)name}"
   case $name in
     termatica)
       if [[ ! -f $active_config ]]; then
         states[$name]=FAILED
-        printf '\r  [%s/%s] %-10s %s\033[K\n' "$number" "$total_terminals" "${(C)name}" "${states[$name]}"
         return 0
       fi
       mkdir -p "$work/termatica-config"
-      cp "$active_config" "$work/termatica-config/config.json"
-      TERMATICA_CONFIG_DIR="$work/termatica-config" "$term_exec" config set shell '"/bin/zsh"' >/dev/null
-      TERMATICA_CONFIG_DIR="$work/termatica-config" "$term_exec" config set shellArguments "[\"$runner\"]" >/dev/null
+      cp "$active_config" "$work/termatica-config/config.json" || { states[$name]=FAILED; return; }
+      TERMATICA_CONFIG_DIR="$work/termatica-config" "$term_exec" config set shell '"/bin/zsh"' >/dev/null || { states[$name]=FAILED; return; }
+      TERMATICA_CONFIG_DIR="$work/termatica-config" "$term_exec" config set shellArguments "[\"$runner\"]" >/dev/null || { states[$name]=FAILED; return; }
       TERMATICA_CONFIG_DIR="$work/termatica-config" TERMATICA_NO_BLUR=1 "$term_exec" >"$launch_log" 2>&1 &
       pid=$!
       ;;
@@ -190,7 +219,6 @@ run_external() {
       [[ $pid == <-> ]] && launched_pids+=($pid)
     else
       states[$name]=LAUNCH-FAILED
-      printf '\r  [%s/%s] %-10s %s\033[K\n' "$number" "$total_terminals" "${(C)name}" "${states[$name]}"
       return 0
     fi
   fi
@@ -198,7 +226,6 @@ run_external() {
     states[$name]=LAUNCH-FAILED
     stop_pid "$pid"
     launched_pids=(${launched_pids:#$pid})
-    printf '\r  [%s/%s] %-10s %s\033[K\n' "$number" "$total_terminals" "${(C)name}" "${states[$name]}"
     return 0
   fi
   if wait_for_done "$done_file" "$pid"; then
@@ -210,7 +237,6 @@ run_external() {
   fi
   stop_pid "$pid"
   launched_pids=(${launched_pids:#$pid})
-  printf '\r  [%s/%s] %-10s %s\033[K\n' "$number" "$total_terminals" "${(C)name}" "${states[$name]}"
 }
 
 extract_rate() {
@@ -222,7 +248,7 @@ extract_rate() {
       gsub(sprintf("%c\\[[0-9;]*m",27),"",line)
       sub(/^.*@[[:space:]]*/,"",line)
       sub(/[[:space:]]*MB\/s.*$/,"",line)
-      print line
+      print (line ~ /^[0-9]+([.][0-9]+)?[[:space:]]*$/ && line+0>0) ? line+0 : "n/a"
       found=1
       exit
     }
@@ -264,14 +290,12 @@ save_successful_result() {
 }
 
 if [[ $benchmark_mode == all ]]; then
-  print 'FRESH ALL-TERMINAL BENCHMARK'
-  print 'Every numeric row is being measured now; successful results refresh the saved cache.'
+  print 'Termatica  /  Terminal comparison'
 else
-  print 'FRESH TERMATICA BENCHMARK'
-  print 'Termatica is measured now; competitor columns use their latest successful saved runs.'
+  print 'Termatica  /  Saved comparison'
 fi
 printf 'Repetitions: %s per workload.\n' "$repetitions"
-print 'Only isolated processes started by this run will close.'
+print 'Uses temporary terminal windows.'
 print
 run_external termatica 1 "$term_exec" "${term_exec:h:h:h}"
 source_kinds[termatica]=FRESH
@@ -291,7 +315,7 @@ terminals=(termatica kitty ghostty alacritty wezterm rio)
 labels=('ASCII' 'Unicode' 'Unique graphemes' 'CSI-heavy' 'Long escapes' 'Image stream')
 source_labels=('Only ASCII chars' 'Unicode chars' 'Unique multi-codepoint Unicode cells' 'CSI codes with few chars' 'Long escape codes' 'Images')
 
-versions[termatica]=$($term_exec --version 2>/dev/null | head -1)
+versions[termatica]=$($term_exec version 2>/dev/null | head -1)
 if [[ $benchmark_mode == all ]]; then
   versions[kitty]=$($kitty --version 2>/dev/null | head -1)
   versions[ghostty]=$($ghostty +version 2>/dev/null | head -1)
@@ -299,7 +323,7 @@ if [[ $benchmark_mode == all ]]; then
   versions[wezterm]=$($wezterm --version 2>/dev/null | head -1)
   versions[rio]=$($rio --version 2>/dev/null | head -1)
 fi
-for name in $terminals; do save_successful_result "$name"; done
+
 
 typeset -A all_rates
 : > "$output/matrix.tsv"
@@ -328,7 +352,10 @@ for name in $terminals; do
   for mode in parser render; do
     for index in {1..6}; do values+=("${all_rates["$name-$mode-$index"]}"); done
   done
-  means+=("$(geometric_mean $values)")
+  mean=$(geometric_mean $values)
+  means+=("$mean")
+  if [[ $mean == n/a && ${states[$name]:-} == OK ]]; then states[$name]=INCOMPLETE; fi
+  save_successful_result "$name"
 done
 { printf 'summary\t12-workload geo mean'; printf '\t%s' $means; printf '\n'; } >> "$output/matrix.tsv"
 
@@ -340,102 +367,59 @@ done
   for name in $terminals; do print "$name\t${states[$name]:-FAILED}\t${source_kinds[$name]:-NONE}\t${source_times[$name]:--}\t${versions[$name]:-unavailable}"; done
 } > "$output/manifest.tsv"
 
+progress $((total_terminals*2)) 'Finished'
+if (( interactive )); then print; fi
 print
-print '12-WORKLOAD ACCEPTED THROUGHPUT · MiB/s higher is better'
-if [[ -t 1 ]]; then table_bold=1; else table_bold=0; fi
-awk -F '\t' -v bold="$table_bold" '
-  BEGIN {
-    keys[1]="termatica"; names[1]="Termatica"
-    keys[2]="kitty"; names[2]="Kitty"
-    keys[3]="ghostty"; names[3]="Ghostty"
-    keys[4]="alacritty"; names[4]="Alacritty"
-    keys[5]="wezterm"; names[5]="WezTerm"
-    keys[6]="rio"; names[6]="Rio"
-  }
+finished=1
+print 'Throughput  /  MB/s'
+awk -F '\t' -v cols="$cols" -v color="$((interactive && ! ${+NO_COLOR}))" '
   FNR==NR {
-    if (FNR==1) next
-    mode=$1
-    for (i=1;i<=6;i++) {
-      value=$(i+2)
-      if (mode=="summary") combined[i]=value
-      else {
-        rates[mode,i,workload_count[mode]+1]=value
-        if (value!="n/a" && value+0>0) { logs[mode,i]+=log(value+0); counts[mode,i]++ }
-      }
+    if(FNR==1){for(i=3;i<=8;i++)key[i]=$i; next}
+    for(i=3;i<=8;i++){
+      if($1=="summary"){score[i]=$i}
+      else if($i+0>0){sum[$1,i]+=log($i);count[$1,i]++}
     }
-    if (mode!="summary") workload_count[mode]++
     next
   }
-  $1=="termatica"||$1=="kitty"||$1=="ghostty"||$1=="alacritty"||$1=="wezterm"||$1=="rio" { sources[$1]=$3 }
-  function repeat(character,count, result) { result=""; while(count-->0)result=result character; return result }
-  function print_mode(mode,title, i,column,position,value,winner) {
-    print title " · MiB/s"
-    mode_headers[1]="TERM"; mode_headers[2]="ASCII"; mode_headers[3]="UNICODE"; mode_headers[4]="GRAPHEME"; mode_headers[5]="CSI"; mode_headers[6]="ESCAPES"; mode_headers[7]="IMAGES"; mode_headers[8]="GEO"
-    delete mode_widths; delete mode_maximum
-    for(column=1;column<=8;column++)mode_widths[column]=length(mode_headers[column])
-    for(i=1;i<=6;i++) {
-      mode_cells[i,1]=names[i]
-      for(position=1;position<=6;position++)mode_cells[i,position+1]=rates[mode,i,position]!=""?rates[mode,i,position]:"n/a"
-      mode_cells[i,8]=counts[mode,i]==6?sprintf("%.1f",exp(logs[mode,i]/6)):"n/a"
-      mode_geo[mode,i]=mode_cells[i,8]
-      for(column=1;column<=8;column++) {
-        if(length(mode_cells[i,column])>mode_widths[column])mode_widths[column]=length(mode_cells[i,column])
-        if(column>1&&mode_cells[i,column]!="n/a"&&mode_cells[i,column]+0>mode_maximum[column])mode_maximum[column]=mode_cells[i,column]+0
+  {state[$1]=$2; source[$1]=$3}
+  function mean(mode,i){return count[mode,i]==6?sprintf("%.1f",exp(sum[mode,i]/6)):"-"}
+  END {
+    split("Termatica Kitty Ghostty Alacritty WezTerm Rio",names," ")
+    wide=(cols>=43)
+    if(wide){
+      printf "%-10s%10s%10s%10s\n","Terminal","Parse","Render","Overall"
+      print "----------  --------  --------  --------"
+    }else{
+      printf "%-10s%12s\n","Terminal","Overall"
+      print "----------  ----------"
+    }
+    for(rank=1;rank<=6;rank++){
+      best=0
+      for(j=3;j<=8;j++)if(!used[j]&&(!best||score[j]+0>score[best]+0))best=j
+      i=best; used[i]=1
+      if(rank==1)top=score[i]+0
+      if(state[key[i]]!="OK"){
+        printf "%-10s  %s\n",names[i-2],state[key[i]]
+        continue
       }
-    }
-    printf "%-*s",mode_widths[1],mode_headers[1]; for(column=2;column<=8;column++)printf " |%*s",mode_widths[column],mode_headers[column]; printf "\n"
-    printf "%s",repeat("-",mode_widths[1]); for(column=2;column<=8;column++)printf "+%s",repeat("-",mode_widths[column]+1); printf "\n"
-    for(i=1;i<=6;i++) {
-      printf "%-*s",mode_widths[1],mode_cells[i,1]
-      for(column=2;column<=8;column++) {
-        value=mode_cells[i,column];winner=value!="n/a"&&mode_maximum[column]>0&&(value+0)==mode_maximum[column]
-        printf " |";if(bold&&winner)printf "\033[1m";printf "%*s",mode_widths[column],value;if(bold&&winner)printf "\033[0m"
-      }
-      printf "\n"
-    }
-    print ""
-  }
-  function print_summary( i,column,winner) {
-    print "SUMMARY · 12-workload geometric mean"
-    headers[1]="TERM"; headers[2]="PARSE"; headers[3]="RENDER"; headers[4]="MB/s"; headers[5]="MS/MiB"; headers[6]="SCORE"; headers[7]="SRC"
-    for (column=1;column<=7;column++) widths[column]=length(headers[column])
-    maximum=0
-    for (i=1;i<=6;i++) if (combined[i]!="n/a" && combined[i]+0>maximum) maximum=combined[i]+0
-    for (i=1;i<=6;i++) {
-      cells[i,1]=names[i]
-      cells[i,2]=mode_geo["parser",i]
-      cells[i,3]=mode_geo["render",i]
-      cells[i,4]=combined[i]!="n/a"?sprintf("%.1f",combined[i]+0):"n/a"
-      cells[i,5]=combined[i]!="n/a"&&combined[i]+0>0?sprintf("%.2f",1000/(combined[i]+0)):"n/a"
-      cells[i,6]=combined[i]!="n/a"&&maximum>0?sprintf("%.0f",100*(combined[i]+0)/maximum):"n/a"
-      cells[i,7]=sources[keys[i]]!=""?sources[keys[i]]:"NONE"
-      for(column=1;column<=7;column++)if(length(cells[i,column])>widths[column])widths[column]=length(cells[i,column])
-    }
-    printf "%-*s",widths[1],headers[1]; for(column=2;column<=7;column++)printf " |%*s",widths[column],headers[column]; printf "\n"
-    printf "%s",repeat("-",widths[1]); for(column=2;column<=7;column++)printf "+%s",repeat("-",widths[column]+1); printf "\n"
-    for(i=1;i<=6;i++) {
-      winner=combined[i]!="n/a"&&maximum>0&&(combined[i]+0)==maximum
-      if(bold&&winner)printf "\033[1m"
-      printf "%-*s",widths[1],cells[i,1]; for(column=2;column<=7;column++)printf " |%*s",widths[column],cells[i,column]; if(bold&&winner)printf "\033[0m"; printf "\n"
+      if(color&&score[i]+0==top)printf "\033[1;36m"
+      printf "%-10s",names[i-2]
+      if(wide)printf "%10s%10s%10s",mean("parser",i),mean("render",i),score[i]
+      else printf "%12s",score[i]
+      if(source[key[i]]=="SAVED")printf " *"
+      if(color)printf "\033[0m"
+      print ""
     }
   }
-  END { print_mode("parser","PARSER"); print_mode("render","RENDER"); print_summary() }
-' "$output/matrix.tsv" "$output/manifest.tsv"
-
-if [[ -n $result_path ]]; then
-  umask 077
-  print -r -- "$output" > "$result_path"
-fi
-
+' "$output/matrix.tsv" "$output/manifest.tsv" || exit 1
 print
-print "Run artifacts: $output"
-print 'Results will open in Termatica’s native benchmark window.'
-print 'Scope: Kitty kitten parser acceptance and asynchronous render-enabled throughput.'
-print 'This does not measure visual correctness, displayed-frame completion, or key-to-photon latency.'
-
-if [[ $benchmark_mode == all ]]; then
-  for name in $terminals; do [[ ${states[$name]:-FAILED} == OK ]] || exit 1; done
-else
-  [[ ${states[termatica]:-FAILED} == OK ]] || exit 1
-fi
+print 'Overall = geometric mean of 12 rates.'
+print 'Render measures accepted output, not FPS.'
+[[ $benchmark_mode != all ]] && print '* Saved result'
+print "Raw data: ${output/#$HOME/\~}"
+if [[ -n $result_path ]]; then print -r -- "$output" > "$result_path"; fi
+for name in $terminals; do
+  [[ $benchmark_mode == all || $name == termatica ]] || continue
+  [[ ${states[$name]:-FAILED} == OK || ${states[$name]:-} == MISSING ]] || exit 1
+done
 exit 0

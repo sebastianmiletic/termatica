@@ -21,6 +21,7 @@ grep -Fq -- "-> v$expected" "$work/check"
 "$cli" u
 codesign --verify --deep --strict -R "$requirement" "$TERMATICA_UPDATE_DESTINATION"
 [[ $("$cli" v) == "Termatica $expected" ]]
-lipo -verify_arch arm64 x86_64 "$TERMATICA_UPDATE_DESTINATION/Contents/MacOS/Termatica"
+archs=$(lipo -archs "$TERMATICA_UPDATE_DESTINATION/Contents/MacOS/Termatica")
+[[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]]
 "$cli" u check | grep -F "Termatica $expected is current."
 "$cli" u | grep -F "Termatica $expected is current."

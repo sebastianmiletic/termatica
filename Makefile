@@ -127,7 +127,7 @@ install: release
 check: release $(BENCH)
 	@set -eux; tmp=$$(mktemp -d /tmp/termatica-check.XXXXXX); \
 	  automation_pid=""; trap 'test -z "$$automation_pid" || kill "$$automation_pid" 2>/dev/null || true; rm -rf "$$tmp"' EXIT; \
-	  TERMATICA_CONFIG_DIR="$$tmp" $(CLI) version | grep -q '^Termatica 1.15.0$$'; \
+	  TERMATICA_CONFIG_DIR="$$tmp" $(CLI) version | grep -q '^Termatica 1.15.1$$'; \
 	  TERMATICA_CONFIG_DIR="$$tmp" $(CLI) >"$$tmp/help.out"; \
 	  TERMATICA_CONFIG_DIR="$$tmp" $(SHORTCLI) >"$$tmp/short-help.out"; \
 	  cmp "$$tmp/help.out" "$$tmp/short-help.out"; \
@@ -193,7 +193,7 @@ check: release $(BENCH)
 	  ! TERMATICA_CONFIG_DIR="$$automation_root" $(SHORTCLI) automation close window; \
 	  kill "$$automation_pid"; wait "$$automation_pid" 2>/dev/null || true; automation_pid=""; \
 	  test "$$(readlink $(SHORTCLI))" = Termatica; \
-	  test "$$(TERMATICA_CONFIG_DIR="$$tmp" $(SHORTCLI) v)" = 'Termatica 1.15.0'; \
+	  test "$$(TERMATICA_CONFIG_DIR="$$tmp" $(SHORTCLI) v)" = 'Termatica 1.15.1'; \
 	  ! TERMATICA_CONFIG_DIR="$$tmp" $(CLI) completions zsh | grep -q 'renderer'; \
 	  test "$$(TERMATICA_CONFIG_DIR="$$tmp" $(SHORTCLI) cf path)" = "$$tmp/configs/default.json"; \
 	  test "$$(readlink "$$tmp/config.json")" = configs/default.json; \
@@ -375,14 +375,7 @@ check: release $(BENCH)
 	  grep -Fq 'dataWithBytesNoCopy:buffer' src/main.m; \
 	  grep -Fq 'TDecoderConsume(&_decoder' src/main.m; \
 	  grep -Fq 't b a' src/main.m; \
-	  grep -Fq 'FRESH TERMATICA BENCHMARK' scripts/benchmark-live-matrix.sh; \
-	  grep -Fq 'FRESH ALL-TERMINAL BENCHMARK' scripts/benchmark-live-matrix.sh; \
-	  grep -Fq 'result_path=' scripts/benchmark-live-matrix.sh; \
-	  grep -Fq 'task.currentDirectoryURL=[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES]' src/main.m; \
 	  grep -Fq 'cd "$$work" || exit 1' scripts/benchmark-live-matrix.sh; \
-	  grep -Fq 'TBenchmarkResultsController' src/main.m; \
-	  grep -Fq 'NSTextView *comparisonTextView' src/main.m; \
-	  grep -Fq 'adaptive-text all-data no-wrap winner=bold' src/main.m; \
 	  ! grep -Fq 'Parser ASCII          309.1' src/main.m; \
 	  test -x $(APP)/Contents/Resources/Benchmarks/benchmark-live-matrix.sh; \
 	  test -x $(APP)/Contents/Resources/SystemMonitor/system-monitor.zsh; \
@@ -420,6 +413,7 @@ check: release $(BENCH)
 	  zsh -n scripts/benchmark-terminals.sh; \
 	  python3 -B -c 'compile(open("scripts/benchmark_probe.py").read(), "scripts/benchmark_probe.py", "exec")'; \
 	  python3 -B -c 'compile(open("scripts/tui_mouse_probe.py").read(), "scripts/tui_mouse_probe.py", "exec")'; \
+	  python3 scripts/check-bench.py; \
 	  python3 scripts/check-launch.py; \
 	  TERMATICA_CONFIG_DIR="$$tmp/stream" $(BENCH) --benchmark-stream >"$$tmp/stream.json"; \
 	  python3 scripts/check-performance.py "$$tmp/stream.json"; \
@@ -441,7 +435,6 @@ check: release $(BENCH)
 	  TERMATICA_CONFIG_DIR="$$tmp/renderer-comparison" $(BENCH) --benchmark-experience 30 0.5 >"$$tmp/renderer-comparison.json"; \
 	  test "$$(stat -f '%z' "$$tmp/renderer-comparison.json")" -gt 4096; \
 	  python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert data["schema_version"]==5; assert set(data["renderer_comparison"])=={"methodology","appkit","metal"}' "$$tmp/renderer-comparison.json"; \
-	  $(BENCH) --benchmark-results-self-test | grep -q '^benchmark-results-self-test ok'; \
 	  $(BENCH) --decoder-self-test | grep -q '^decoder-self-test ok'; \
 	  $(CLI) editor list | grep -q 'vim, nvim, emacs, nano, micro, hx'; \
 	  fixture="$$tmp/release-fixture"; \
@@ -459,7 +452,7 @@ check: release $(BENCH)
 	  update_status=$$?; \
 	  set -e; \
 	  test "$$update_status" = 10; \
-	  grep -q 'Update available: 1.15.0 -> v9.9.9' "$$tmp/update-check.out"; \
+	  grep -q 'Update available: 1.15.1 -> v9.9.9' "$$tmp/update-check.out"; \
 	  TERMATICA_CONFIG_DIR="$$tmp" TERMATICA_UPDATE_API="file://$$fixture/release.json" TERMATICA_UPDATE_DESTINATION="$$tmp/install-target/Termatica.app" $(SHORTCLI) u >"$$tmp/update.out"; \
 	  test "$$(defaults read "$$tmp/install-target/Termatica.app/Contents/Info" CFBundleShortVersionString)" = 9.9.9; \
 	  codesign --verify --deep --strict "$$tmp/install-target/Termatica.app"; \

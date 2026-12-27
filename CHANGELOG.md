@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.15.1
+
+- Run `termatica bench` directly in the shell without a running app or Kitty.
+- Add progress, compact results, redirected plain text and comparisons with fresh or saved results.
+- Publish [two six-terminal runs](benchmarks/2026-12-27-v1.15.1) with individual workload results.
+
 ## 1.15.0
 
 - Keep the viewport visible during launch and add independent launch, tab and split animation controls.

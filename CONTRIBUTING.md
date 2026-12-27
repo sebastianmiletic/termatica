@@ -13,17 +13,17 @@ git clone https://github.com/sebastianmiletic/termatica.git
 cd termatica
 make check      # builds both architectures, runs self-test
 make benchmark  # reproducible Kitty/Ghostty comparison (needs all three apps)
-make package    # produces DMG, ZIP, SHA256SUMS
+make package    # requires the release signing identity
 ```
 
 ## Code style
 
 - Objective-C with ARC (`-fobjc-arc`)
-- `-O3 -flto` for release builds
+- `-O2 -flto` for release builds
 - Methods on the parser hot path use `__attribute__((objc_direct))` to bypass Obj-C runtime dispatch
 - No comments in shipped code (per project convention)
 - No external libraries — only system frameworks (AppKit, Foundation, QuartzCore, Carbon, Metal)
-- Bundle must stay under 1 MB (`make size` enforces this via Makefile check)
+- Bundle must stay under 1,625,293 bytes (`make size` enforces this via Makefile check)
 
 ## Architecture
 
@@ -38,7 +38,7 @@ The decoder (`TerminalCore.m`) is platform-independent C/Objective-C. The render
 
 ## Key constraints
 
-- **1 MB bundle size cap** — enforced by `make release`
+- **Bundle size cap of 1,625,293 bytes** — enforced by `make release`
 - **12-byte cells** — `_Static_assert(sizeof(TCell)==12)`
 - **Zero persistent helper processes** — all built-in plugins run declaratively
 - **Plain JSON config** — must remain user- and AI-readable
@@ -48,7 +48,7 @@ The decoder (`TerminalCore.m`) is platform-independent C/Objective-C. The render
 1. Fork the repo
 2. Create a feature branch
 3. Run `make check` — all tests must pass
-4. Run `make size` — bundle must be under 1 MB
+4. Run `make size` — bundle must be under 1,625,293 bytes
 5. Open a PR with a clear description of what changed and why
 
 ## Reporting issues

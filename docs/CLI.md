@@ -60,7 +60,7 @@ remain available and are documented here for discoverability.
 | `termatica update` | Download, verify, and install the latest GitHub release |
 | `termatica update check` | Check GitHub without installing |
 | `termatica reload` | Reload configuration in the running app |
-| `termatica benchmark` | Benchmark an isolated offscreen terminal inside the running app using the active visual config |
+| `termatica benchmark` | Run the local inline benchmark (also `termatica bench`) |
 | `termatica editor <name> [file ...]` | Run a supported editor in the current terminal |
 | `termatica editor list` | List editor adapters |
 | `termatica run <name> [text]` | Invoke a configured extension command |
@@ -164,13 +164,30 @@ Set `TERMATICA_CONFIG_DIR=/some/folder` to redirect configuration and completion
 
 ## Benchmarks
 
-`termatica benchmark` (or `t b`) sends a request to the already-running app.
-It reports the running version/build, active config, configured renderer, font,
-display refresh, process memory, ASCII/Unicode/CSI parser-model throughput, and
-warmed offscreen AppKit text/image paint FPS. It creates no PTY and does not
-close or replace a terminal, tab, process, scrollback buffer, or window. The
-paint FPS excludes Metal submission, WindowServer, vsync, and physical display
-latency.
+`termatica bench`, `termatica benchmark` and `t b` run in the CLI process,
+with no app connection or external benchmark driver required. Interactive
+output shows progress and a table. Narrow terminals drop the FPS column.
+Set `NO_COLOR=1` to disable colors. Redirecting output removes progress and
+terminal controls.
+
+The throughput table reports median parser and screen-model rates over three
+1 MiB inputs per workload. The AppKit test warms a 720 × 440 offscreen surface
+and times 20 paints each for text and text with an image. FPS is derived from
+median paint time. It excludes Metal, the window server and display latency.
+The footprint is that of the temporary benchmark process.
+
+`termatica bench all` or `t b a` runs Kitty's kitten driver in isolated
+processes for Termatica, Kitty, Ghostty, Alacritty, WezTerm and Rio when
+installed. It requires Kitty. The runner requests the selected font and size,
+uses a private working directory and copies the active Termatica configuration.
+Missing apps are labeled. A failed or incomplete workload returns a nonzero
+status and preserves its previous successful result.
+
+`termatica bench saved` measures Termatica again and marks cached peers with
+an asterisk. The run directory contains an exact matrix, version manifest,
+timestamps and logs. Use `TERMATICA_BENCHMARK_REPETITIONS=3 termatica bench all`
+to repeat each workload three times. Comparison rates use the driver's MB/s
+units. These differ from the local test's MiB/s and workloads.
 
 `make benchmark-decoder` measures the incremental C decoder without PTY, screen-model, or presentation overhead. `make benchmark-core` measures the decoder and screen model together. `make benchmark-experience` measures offscreen scroll-paint duration, parse-to-paint duration, sustained-output stability, and process CPU time. These internal benchmarks run through the native-architecture `build/TermaticaBenchmark` harness, which is not included in the app bundle.
 

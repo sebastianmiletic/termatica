@@ -4,72 +4,34 @@ This document reports measured results, the commands that produced them, and
 the limits of those measurements. It does not infer terminal compatibility or
 visual quality from throughput alone.
 
-## In-app benchmark
+## Terminal benchmark
 
-Run this from a shell inside the Termatica instance to be measured:
+`termatica bench`, `termatica benchmark` and `t b` run in the CLI process,
+with no app connection or external benchmark driver required. Interactive
+output shows progress and a table. Narrow terminals drop the FPS column.
+Set `NO_COLOR=1` to disable colors. Redirecting output removes progress and
+terminal controls.
 
-```sh
-t benchmark
-# short form
-t b
-# fresh six-terminal matrix
-t b a
-```
+The throughput table reports median parser and screen-model rates over three
+1 MiB inputs per workload. The AppKit test warms a 720 × 440 offscreen surface
+and times 20 paints each for text and text with an image. FPS is derived from
+median paint time. It excludes Metal, the window server and display latency.
+The footprint is that of the temporary benchmark process.
 
-`t b` launches one isolated Termatica process and measures it now. The other
-columns come from each competitor's latest successful, timestamped `t b a`
-run. `t b a` launches isolated fresh processes for Termatica, Kitty, Ghostty,
-Alacritty, WezTerm, and Rio, runs the same Kitty benchmark protocol in each,
-captures the output, and refreshes the saved results for every successful
-terminal. It closes only the processes it launched. Termatica receives a temporary copy of the active config;
-the user's config file, PTYs, tabs, scrollback, processes, and windows are not
-modified or closed. The common active font and size are applied to competitors
-where their command-line configuration supports it.
-All isolated benchmark processes start in a private temporary working
-directory. Running `t b` from Desktop, Documents, Downloads, or another
-protected folder therefore does not make the benchmark request access to that
-folder.
+`termatica bench all` or `t b a` runs Kitty's kitten driver in isolated
+processes for Termatica, Kitty, Ghostty, Alacritty, WezTerm and Rio when
+installed. It requires Kitty. The runner requests the selected font and size,
+uses a private working directory and copies the active Termatica configuration.
+Missing apps are labeled. A failed or incomplete workload returns a nonzero
+status and preserves its previous successful result.
 
-No comparison values are compiled into either command. The status table labels
-every column `FRESH`, `SAVED`, or `NONE` and prints its UTC measurement time.
-A missing executable, failed workload, or timeout in `t b a` is printed as
-`N/A` with a nonzero command status; it does not overwrite that terminal's last
-successful cache. Raw parser and render output, a manifest, and the exact
-matrix TSV are written to the per-run directory printed at the end. Results
-open in a compact native AppKit window with separate Comparison, Current App,
-and Run Status tabs. Comparison shows all 12 parser/render workloads and the
-aggregate result in adaptive-width monospaced tables, with every tied winner
-bold. Rows do not wrap; horizontal and vertical scrolling preserve alignment
-when a value is longer. The window does not use a deferred or recycled table
-data source.
+`termatica bench saved` measures Termatica again and marks cached peers with
+an asterisk. The run directory contains an exact matrix, version manifest,
+timestamps and logs. Use `TERMATICA_BENCHMARK_REPETITIONS=3 termatica bench all`
+to repeat each workload three times. Comparison rates use the driver's MB/s
+units. These differ from the local test's MiB/s and workloads.
 
-The interactive default is one fresh repetition per workload so the six-app
-matrix completes promptly. Set `TERMATICA_BENCHMARK_REPETITIONS=3` for a longer
-confirmation run; failures and timeouts still remain `N/A`.
-
-The running app then benchmarks an isolated model and offscreen paint surface
-using the active visual configuration. It does not replace or close a PTY, tab,
-process, scrollback buffer, or window. The report includes:
-
-- Termatica version and build
-- active config, renderer, font, and display refresh rate
-- process physical footprint before and after the sample
-- open window and terminal counts
-- median ASCII, Unicode, dense-cell, CSI, and scrolling-region parser/model
-  throughput over three 1 MiB runs
-- warmed offscreen AppKit text and image paint FPS, p50, and p95 over 20 frames
-- a fresh aligned 12-workload comparison and geometric mean for Termatica,
-  Kitty, Ghostty, Alacritty, WezTerm, and Rio
-- per-terminal completion status and versions
-
-The paint number is not Metal FPS, display FPS, or physical key-to-photon
-latency. It excludes WindowServer, vsync, panel scanout, and pixel response.
-The cross-terminal matrix uses Kitty's benchmark driver. Its render-enabled
-mode allows asynchronous presentation, so those values measure accepted
-throughput rather than verified displayed frames. The `CURRENT RUN` section is
-a separate, freshly executed Termatica-only internal model and warmed offscreen
-AppKit paint measurement. The two methods are labeled separately and must not
-be compared directly.
+[1.15.1 comparison, individual results and logs](../benchmarks/2026-12-27-v1.15.1)
 
 ## Termatica 1.12.0 fresh six-terminal result
 
@@ -157,10 +119,6 @@ and fragmented UTF-8, fragmented OSC 6, and chunk boundaries remain covered by
 the decoder and terminal self-tests. A rejected 32-byte OSC/DCS scan experiment
 was removed after it regressed long-escape throughput. The three-run series is
 retained so the result is not selected from a single favorable sample.
-
-If an already-running app predates the benchmark request handler, `t b` now
-stops after 15 seconds with an explicit one-time restart instruction. It does
-not close the old process or its terminals. A current app replies directly.
 
 One isolated live-app verification on 2026-08-10 returned:
 
