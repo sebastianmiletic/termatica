@@ -174,17 +174,20 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
     if(!_device){if(error)*error=[NSError errorWithDomain:@"TermaticaMetal" code:2 userInfo:@{NSLocalizedDescriptionKey:@"Metal device unavailable"}];return nil;}
     _commandQueue=[_device newCommandQueue];
     if(!_commandQueue){if(error)*error=[NSError errorWithDomain:@"TermaticaMetal" code:3 userInfo:@{NSLocalizedDescriptionKey:@"Metal command queue unavailable"}];return nil;}
-    NSString *source=@"#include <metal_stdlib>\n"
-    "using namespace metal;\n"
-    "struct I{float2 o;float2 s;float2 u0;float2 u1;uint c;uint k;};"
-    "struct O{float4 p[[position]];float2 u;float4 c;uint k[[flat]];};"
-    "float4 color(uint v){return float4(float((v>>24)&255),float((v>>16)&255),float((v>>8)&255),float(v&255))/255.0;}"
-    "vertex O tv(uint v[[vertex_id]],uint n[[instance_id]],constant I*i[[buffer(0)]],constant float2&vp[[buffer(1)]]){"
-    "float2 q=v==0?float2(0,0):(v==1?float2(1,0):(v==2?float2(0,1):float2(1,1)));I a=i[n];float2 z=a.o+q*a.s;"
-    "O o;o.p=float4(z.x/vp.x*2-1,1-z.y/vp.y*2,0,1);o.u=mix(a.u0,a.u1,q);o.c=color(a.c);o.k=a.k;return o;}"
-    "fragment float4 tf(O i[[stage_in]],texture2d_array<float> mono[[texture(0)]],texture2d_array<float> colorGlyphs[[texture(1)]],texture2d<float> image[[texture(2)]]){constexpr sampler s(coord::normalized,filter::linear);uint k=i.k&255;uint page=(i.k>>16)&255;"
-    "if(k==0)return i.c;if(k==1){float4 p=mono.sample(s,i.u,page);return float4(i.c.rgb,i.c.a*p.r);}if(k==3)return colorGlyphs.sample(s,i.u,page);return image.sample(s,i.u)*i.c;}";
-    NSError *libraryError=nil;id<MTLLibrary> library=[_device newLibraryWithSource:source options:nil error:&libraryError];
+    // Pipeline state is immutable and safe to share across queues on the same device.
+    static id<MTLRenderPipelineState> sharedPipeline;
+    @synchronized([MTLRenderPipelineDescriptor class]){
+    if(sharedPipeline.device==_device)_pipeline=sharedPipeline;
+    if(!_pipeline){
+    NSError *libraryError=nil;
+    NSURL *url=[NSBundle.mainBundle URLForResource:@"Terminal" withExtension:@"metallib"];
+    id<MTLLibrary> library=url?[_device newLibraryWithURL:url error:&libraryError]:nil;
+    if(!library){
+        NSString *source=
+#include "TerminalShader.inc"
+        ;
+        library=[_device newLibraryWithSource:source options:nil error:&libraryError];
+    }
     if(!library){if(error)*error=libraryError;return nil;}
     MTLRenderPipelineDescriptor *descriptor=[MTLRenderPipelineDescriptor new];
     descriptor.vertexFunction=[library newFunctionWithName:@"tv"];descriptor.fragmentFunction=[library newFunctionWithName:@"tf"];
@@ -196,6 +199,9 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
     descriptor.colorAttachments[0].destinationAlphaBlendFactor=MTLBlendFactorOneMinusSourceAlpha;
     _pipeline=[_device newRenderPipelineStateWithDescriptor:descriptor error:&libraryError];
     if(!_pipeline){if(error)*error=libraryError;return nil;}
+    sharedPipeline=_pipeline;
+    }
+    }
     MTLTextureDescriptor *atlasDescriptor=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Unorm width:TMetalAtlasSize height:TMetalAtlasSize mipmapped:NO];
     atlasDescriptor.textureType=MTLTextureType2DArray;atlasDescriptor.arrayLength=1;atlasDescriptor.usage=MTLTextureUsageShaderRead;_atlasTexture=[_device newTextureWithDescriptor:atlasDescriptor];_atlasPageCount=1;
     if(!_atlasTexture){if(error)*error=[NSError errorWithDomain:@"TermaticaMetal" code:4 userInfo:@{NSLocalizedDescriptionKey:@"Metal glyph atlas allocation failed"}];return nil;}
@@ -314,7 +320,7 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
 }
 
 - (BOOL)buildInstancesForSnapshot:(TRenderSnapshot *)snapshot data:(NSMutableData *)instances {
-    NSDictionary *style=snapshot.style;const TCell *cells=snapshot.cells.bytes;NSUInteger rows=snapshot.metrics.rows,columns=snapshot.metrics.columns;
+    NSDictionary *style=snapshot.style;NSUInteger rows=snapshot.metrics.rows,columns=snapshot.metrics.columns;
     const uint8_t *underlines=snapshot.underlineStyles.bytes,*selection=snapshot.selectionMask.bytes,*search=snapshot.searchMask.bytes,*links=snapshot.linkMask.bytes;
     CGFloat scale=snapshot.metrics.scale,cellWidth=snapshot.metrics.cellWidth,cellHeight=snapshot.metrics.cellHeight;
     CGFloat left=[style[@"left"] doubleValue],top=[style[@"top"] doubleValue];
@@ -325,12 +331,14 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
     if(backgroundAlpha>0)TMetalAppendQuad(instances,0,0,snapshot.metrics.viewportWidth,snapshot.metrics.viewportHeight,0,0,0,0,TMetalRGBA(background,backgroundAlpha),0);
     // Paint each contiguous highlight/background as one quad. Per-cell quads can
     // expose fractional-pixel seams in inverse-video rows used by modern TUIs.
-    for(NSUInteger y=0;y<rows;y++)for(NSUInteger x=0;x<columns;){NSUInteger index=y*columns+x;TCell cell=cells[index];BOOL inverse=(cell.flags&TMetalInverse)!=0,cursorCell=blockCursor&&y==snapshot.cursorY&&x==snapshot.cursorX;uint32_t bg=cursorCell?cursorColor:(cell.bg==TMetalDefaultColor?background:cell.bg);if(inverse)bg=cell.fg==TMetalDefaultColor?foreground:cell.fg;if(cursorCell)bg=cursorColor;else if(search[index])bg=accent;else if(selection[index])bg=selectionColor;BOOL paints=cursorCell||selection[index]||search[index]||TRenderShouldPaintCellBackground(cell.bg,TMetalDefaultColor,inverse,bg,background);if(!paints){x++;continue;}NSUInteger start=x;x++;while(x<columns){NSUInteger nextIndex=y*columns+x;TCell next=cells[nextIndex];BOOL nextInverse=(next.flags&TMetalInverse)!=0,nextCursor=blockCursor&&y==snapshot.cursorY&&x==snapshot.cursorX;uint32_t nextBG=nextCursor?cursorColor:(next.bg==TMetalDefaultColor?background:next.bg);if(nextInverse)nextBG=next.fg==TMetalDefaultColor?foreground:next.fg;if(nextCursor)nextBG=cursorColor;else if(search[nextIndex])nextBG=accent;else if(selection[nextIndex])nextBG=selectionColor;BOOL nextPaints=nextCursor||selection[nextIndex]||search[nextIndex]||TRenderShouldPaintCellBackground(next.bg,TMetalDefaultColor,nextInverse,nextBG,background);if(!nextPaints||nextBG!=bg)break;x++;}TMetalAppendQuad(instances,left+start*cellWidth,top+y*cellHeight,(x-start)*cellWidth,cellHeight,0,0,0,0,TMetalRGBA(bg,1),0);}
+    for(NSUInteger y=0;y<rows;y++){const TCell *cells=[snapshot cellsForRow:y];for(NSUInteger x=0;x<columns;){NSUInteger index=y*columns+x;TCell cell=cells[x];BOOL inverse=(cell.flags&TMetalInverse)!=0,cursorCell=blockCursor&&y==snapshot.cursorY&&x==snapshot.cursorX;uint32_t bg=cursorCell?cursorColor:(cell.bg==TMetalDefaultColor?background:cell.bg);if(inverse)bg=cell.fg==TMetalDefaultColor?foreground:cell.fg;if(cursorCell)bg=cursorColor;else if(search[index])bg=accent;else if(selection[index])bg=selectionColor;BOOL paints=cursorCell||selection[index]||search[index]||TRenderShouldPaintCellBackground(cell.bg,TMetalDefaultColor,inverse,bg,background);if(!paints){x++;continue;}NSUInteger start=x;x++;while(x<columns){NSUInteger nextIndex=y*columns+x;TCell next=cells[x];BOOL nextInverse=(next.flags&TMetalInverse)!=0,nextCursor=blockCursor&&y==snapshot.cursorY&&x==snapshot.cursorX;uint32_t nextBG=nextCursor?cursorColor:(next.bg==TMetalDefaultColor?background:next.bg);if(nextInverse)nextBG=next.fg==TMetalDefaultColor?foreground:next.fg;if(nextCursor)nextBG=cursorColor;else if(search[nextIndex])nextBG=accent;else if(selection[nextIndex])nextBG=selectionColor;BOOL nextPaints=nextCursor||selection[nextIndex]||search[nextIndex]||TRenderShouldPaintCellBackground(next.bg,TMetalDefaultColor,nextInverse,nextBG,background);if(!nextPaints||nextBG!=bg)break;x++;}TMetalAppendQuad(instances,left+start*cellWidth,top+y*cellHeight,(x-start)*cellWidth,cellHeight,0,0,0,0,TMetalRGBA(bg,1),0);}
+    }
     if(snapshot.cursorVisible&&!blockCursor){CGFloat width=cellWidth,height=cellHeight,x=left+snapshot.cursorX*cellWidth,y=top+snapshot.cursorY*cellHeight,thickness=MAX((CGFloat)1,[style[@"cursorThickness"] doubleValue]);if([cursorStyle isEqual:@"bar"])width=MIN(cellWidth,thickness);else{height=MIN(cellHeight,thickness);y+=cellHeight-height;}TMetalAppendQuad(instances,x,y,width,height,0,0,0,0,TMetalRGBA(cursorColor,1),0);}
     for(NSUInteger y=0;y<rows;y++){
+        const TCell *cells=[snapshot cellsForRow:y];
         BOOL inToken=NO;NSUInteger token=0;
         for(NSUInteger x=0;x<columns;x++){
-            NSUInteger index=y*columns+x;TCell cell=cells[index];BOOL whitespace=!cell.ch||cell.ch==' '||cell.ch=='\t';
+            NSUInteger index=y*columns+x;TCell cell=cells[x];BOOL whitespace=!cell.ch||cell.ch==' '||cell.ch=='\t';
             if(whitespace)inToken=NO;else if(!inToken){inToken=YES;token++;}
             BOOL inverse=(cell.flags&TMetalInverse)!=0,cursorCell=blockCursor&&y==snapshot.cursorY&&x==snapshot.cursorX;uint32_t fg=cell.fg==TMetalDefaultColor?foreground:cell.fg,bg=cell.bg==TMetalDefaultColor?background:cell.bg;
             if(colorize&&cell.fg==TMetalDefaultColor&&!inverse&&!whitespace)fg=[plain[(token-1)%plain.count] unsignedIntValue];

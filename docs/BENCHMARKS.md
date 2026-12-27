@@ -318,3 +318,55 @@ The results do not measure first visible frame, GPU utilization, resize
 smoothness, electrical power, accessibility, correctness, protocol coverage,
 or subjective TUI behavior. Correctness is checked separately by the decoder,
 terminal, renderer, real-PTY, and sanitizer gates.
+
+## Four-pane stream regression test
+
+Run `make -s benchmark-stream`. The harness seeds four AppKit terminal views
+with 6,000 lines each. It alternates 256 partial ANSI updates between them,
+including Unicode, tool status text, colored diffs, scrolling, resizes and
+synthetic input. It compares the incremental result with a full snapshot
+after each echo and checks row reuse and retained history. The two p95
+values measure decoding through snapshot construction, and key mapping
+through simulated immediate echo and snapshot construction. They exclude
+rendering, compositor delay, real PTY round trips and model generation.
+
+`make check` requires a p95 below the 120 Hz frame budget for each of those
+stages and reuse of the untouched first row for at least 224 of 256 updates.
+For a dedicated machine with stable load, save a baseline and apply the
+stricter 5% limit to a subsequent run.
+
+```sh
+make -s benchmark-stream > build/baseline.json
+make -s benchmark-stream > build/current.json
+python3 scripts/check-performance.py build/current.json --baseline build/baseline.json
+```
+
+For live launch diagnostics, set `TERMATICA_VERBOSE=1` on a fresh process.
+The first frame log records submission to the backend. Key timing records
+the next submission within 100 ms, which can include unrelated output.
+Neither is a timestamp for the display presenting a pixel.
+
+## 1.15 development comparison
+
+This single Apple Silicon development run used three repetitions of
+Kitty's ASCII, Unicode and CSI workloads, five launches per terminal and
+one memory sample. The command was
+`BENCHMARK_REPETITIONS=3 BENCHMARK_CASES="ascii unicode csi" scripts/benchmark-terminals.sh`.
+Throughput uses the parser mode and the units printed by Kitty.
+Startup measures median time to the Python child probe. It includes
+launcher and shell differences. Termatica configuration is prepared
+before timing starts. Footprint is the sampled process from vmmap and
+excludes separate helper processes.
+
+| Terminal | Startup ms | Footprint MiB | ASCII MB/s | Unicode MB/s | CSI MB/s |
+|---|---:|---:|---:|---:|---:|
+| Termatica 1.15 development | 87.1 | 52.3 | 87.7 | 79.6 | 49.3 |
+| Kitty 0.48.1 | 30.6 | 74.9 | 51.2 | 73.6 | 25.6 |
+| Ghostty 1.3.1 | 35.4 | 69.0 | 21.6 | 23.6 | 16.6 |
+| Alacritty 0.17.0 | 37.6 | 64.1 | 37.9 | 50.2 | 31.9 |
+| WezTerm 20240203 | 41.1 | 49.3 | 12.1 | 19.5 | 7.6 |
+| Rio 0.5.2 | 22.5 | 46.5 | 23.4 | 19.8 | 17.0 |
+
+This run preceded the final adaptive buffer and scrollback fixes. Machine
+load varied considerably. The run identifies startup as an area for more
+work. It does not establish a speedup over 1.14.21 or predict frame rates.

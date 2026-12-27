@@ -10,9 +10,19 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
+      - name: Select a toolchain with the Metal compiler
+        run: |
+          for developer in /Applications/Xcode_16.4.app/Contents/Developer "$(xcode-select -p)"; do
+            if DEVELOPER_DIR="$developer" xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+              echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "Missing Metal compiler" >&2
+          exit 1
       - name: Import stable Termatica signing identity
         env:
           SIGNING_P12: ${{ secrets.TERMATICA_SIGNING_P12 }}
@@ -30,7 +40,9 @@ jobs:
           security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
           echo "CODESIGN_IDENTITY=Termatica Release Signing" >> "$GITHUB_ENV"
       - name: Build, test, and package
-        run: make package
+        run: |
+          make package
+          test -s build/Termatica.app/Contents/Resources/Terminal.metallib
       - name: Verify stable update identity
         run: |
           codesign --verify --deep --strict \
@@ -47,11 +59,14 @@ jobs:
             dist/Termatica-macOS-universal.zip
             dist/SHA256SUMS
           )
+          notes="docs/RELEASE_NOTES_${GITHUB_REF_NAME#v}.md"
+          note_flags=(--generate-notes)
+          if test -s "$notes"; then note_flags=(--notes-file "$notes"); fi
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
             gh release edit "$GITHUB_REF_NAME" --title "Termatica $GITHUB_REF_NAME"
           else
             gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
               --title "Termatica $GITHUB_REF_NAME" \
-              --generate-notes
+              "${note_flags[@]}"
           fi

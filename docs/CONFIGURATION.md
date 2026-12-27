@@ -125,7 +125,10 @@ Run `termatica config` for the interactive editor. Use Up/Down to select any set
     "searchCornerRadius": 6
   },
   "motion": {
-    "launchDuration": 0.30,
+    "launchAnimations": true,
+    "tabAnimations": true,
+    "splitAnimations": true,
+    "launchDuration": 0.10,
     "terminalDuration": 0.18,
     "layoutDuration": 0.12
   },
@@ -296,9 +299,14 @@ Horizontal and vertical split commands remain grouped under the root tab where t
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `launchDuration` | seconds | `0.30` | Window launch animation |
+| `launchAnimations` | toggle | `true` | Fade in the last 6% of window opacity |
+| `tabAnimations` | toggle | `true` | Animate a new tab |
+| `splitAnimations` | toggle | `true` | Animate a new split |
+| `launchDuration` | seconds | `0.10` | Window fade before the animation speed adjustment |
 | `terminalDuration` | seconds | `0.18` | New-terminal reveal animation |
 | `layoutDuration` | seconds | `0.12` | Tab and tiling layout animation |
+
+The master switch `tabs.animations` and macOS Reduce Motion override these three controls. Existing duration values remain in effect. Run `t c set motion.launchAnimations off` for an instant launch with tab and split effects still available.
 
 ### Keybindings (nested under `"keybindings"`)
 

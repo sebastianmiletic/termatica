@@ -46,6 +46,7 @@ typedef struct {
 - (instancetype)initWithGeneration:(uint64_t)generation
                            metrics:(TRenderMetrics)metrics
                              cells:(NSData *)cells
+                          cellRows:(NSArray<NSData *> *)cellRows
                    underlineStyles:(NSData *)underlineStyles
                      selectionMask:(NSData *)selectionMask
                         searchMask:(NSData *)searchMask
@@ -61,6 +62,7 @@ typedef struct {
                      historyOffset:(NSInteger)historyOffset
                         fullDamage:(BOOL)fullDamage
                        damagedRows:(NSRange)damagedRows;
+- (const TCell *)cellsForRow:(NSUInteger)row;
 - (BOOL)isValid;
 @end
 

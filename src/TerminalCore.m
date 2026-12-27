@@ -3,15 +3,40 @@
 enum { TDecodeText, TDecodeEscape, TDecodeCSI, TDecodeOSC, TDecodeOSCEscape, TDecodeDCS, TDecodeDCSEscape, TDecodeIgnoredOSC, TDecodeIgnoredOSCEscape };
 enum { TDecoderStringLimit = 1398208 };
 
-@implementation TRenderSnapshot
-- (instancetype)initWithGeneration:(uint64_t)generation metrics:(TRenderMetrics)metrics cells:(NSData *)cells underlineStyles:(NSData *)underlineStyles selectionMask:(NSData *)selectionMask searchMask:(NSData *)searchMask linkMask:(NSData *)linkMask graphemes:(NSArray<NSString *> *)graphemes style:(NSDictionary<NSString *,id> *)style links:(NSDictionary<NSNumber *,NSString *> *)links images:(NSDictionary<NSNumber *,id> *)images cursorX:(NSUInteger)cursorX cursorY:(NSUInteger)cursorY cursorVisible:(BOOL)cursorVisible historyCount:(NSUInteger)historyCount historyOffset:(NSInteger)historyOffset fullDamage:(BOOL)fullDamage damagedRows:(NSRange)damagedRows {
-    if((self=[super init])){_generation=generation;_metrics=metrics;_cells=cells?:NSData.data;_underlineStyles=underlineStyles?:NSData.data;_selectionMask=selectionMask?:NSData.data;_searchMask=searchMask?:NSData.data;_linkMask=linkMask?:NSData.data;_graphemes=[graphemes copy]?:@[];_style=style?:@{};_links=[links copy]?:@{};_images=[images copy]?:@{};_cursorX=cursorX;_cursorY=cursorY;_cursorVisible=cursorVisible;_historyCount=historyCount;_historyOffset=historyOffset;_fullDamage=fullDamage;_damagedRows=damagedRows;}
+@implementation TRenderSnapshot {
+    NSArray<NSData *> *_cellRows;
+    NSData *_cells;
+    BOOL _validRows;
+}
+// Renderers consume immutable rows. Only callers requesting a contiguous export
+// pay for flattening them (diagnostics, validation and thumbnail generation).
+- (NSData *)cells {
+    @synchronized(self){
+        if(!_cells){
+            NSMutableData *flat=[NSMutableData dataWithCapacity:_metrics.rows*_metrics.columns*sizeof(TCell)];
+            for(NSData *row in _cellRows)[flat appendData:row];
+            _cells=flat;
+        }
+        return _cells;
+    }
+}
+- (const TCell *)cellsForRow:(NSUInteger)row {
+    if(row>=_metrics.rows)return NULL;
+    if(_cellRows)return _validRows?_cellRows[row].bytes:NULL;
+    return (const TCell *)_cells.bytes+row*_metrics.columns;
+}
+- (instancetype)initWithGeneration:(uint64_t)generation metrics:(TRenderMetrics)metrics cells:(NSData *)cells cellRows:(NSArray<NSData *> *)cellRows underlineStyles:(NSData *)underlineStyles selectionMask:(NSData *)selectionMask searchMask:(NSData *)searchMask linkMask:(NSData *)linkMask graphemes:(NSArray<NSString *> *)graphemes style:(NSDictionary<NSString *,id> *)style links:(NSDictionary<NSNumber *,NSString *> *)links images:(NSDictionary<NSNumber *,id> *)images cursorX:(NSUInteger)cursorX cursorY:(NSUInteger)cursorY cursorVisible:(BOOL)cursorVisible historyCount:(NSUInteger)historyCount historyOffset:(NSInteger)historyOffset fullDamage:(BOOL)fullDamage damagedRows:(NSRange)damagedRows {
+    if((self=[super init])){_generation=generation;_metrics=metrics;_cells=cells;
+        _cellRows=[cellRows copy];
+        _validRows=_cellRows.count==metrics.rows;
+        for(NSData *row in _cellRows)if(row.length!=metrics.columns*sizeof(TCell))_validRows=NO;
+        _underlineStyles=underlineStyles?:NSData.data;_selectionMask=selectionMask?:NSData.data;_searchMask=searchMask?:NSData.data;_linkMask=linkMask?:NSData.data;_graphemes=[graphemes copy]?:@[];_style=style?:@{};_links=[links copy]?:@{};_images=[images copy]?:@{};_cursorX=cursorX;_cursorY=cursorY;_cursorVisible=cursorVisible;_historyCount=historyCount;_historyOffset=historyOffset;_fullDamage=fullDamage;_damagedRows=damagedRows;}
     return self;
 }
 - (BOOL)isValid {
     NSUInteger count=_metrics.rows*_metrics.columns;
     if(!_generation||!_metrics.rows||!_metrics.columns||_metrics.cellWidth<=0||_metrics.cellHeight<=0||_metrics.scale<=0||_metrics.viewportWidth<=0||_metrics.viewportHeight<=0)return NO;
-    if(_cells.length!=count*sizeof(TCell)||_underlineStyles.length!=count||_selectionMask.length!=count||_searchMask.length!=count||_linkMask.length!=count)return NO;
+    if((_cellRows?!_validRows:_cells.length!=count*sizeof(TCell))||_underlineStyles.length!=count||_selectionMask.length!=count||_searchMask.length!=count||_linkMask.length!=count)return NO;
     if(_cursorX>=_metrics.columns||_cursorY>=_metrics.rows)return NO;
     if(_damagedRows.length&&NSMaxRange(_damagedRows)>_metrics.rows)return NO;
     return YES;

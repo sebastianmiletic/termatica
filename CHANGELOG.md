@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.15.0
+
+- Keep the viewport visible during launch and add independent launch, tab and split animation controls.
+- Prioritize interactive frames, coalesce streaming output and stop hidden cursor timers.
+- Share immutable terminal rows and Metal pipeline state. Bound PTY queue growth for small writes.
+- Preserve scrollback through width changes, fix history search placement and add a four-pane regression benchmark.
+- Test the short `t u` update path. See the [release notes](docs/RELEASE_NOTES_1.15.0.md).
+
 ## 1.14.21
 
 - Make keybinding recording use an acknowledged, tokenized one-shot handshake so `READING...` appears only after the terminal is ready to intercept the next native key event.

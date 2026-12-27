@@ -16,7 +16,7 @@ SCRIPTING_DEFINITION := $(APP)/Contents/Resources/Termatica.sdef
 SOURCES := $(wildcard src/*.m)
 SDK := $(shell xcrun --sdk macosx --show-sdk-path)
 ARCH_DIR := build/.arch
-COMMON := -fobjc-arc -fmodules -flto -DNDEBUG -mmacosx-version-min=13.0 -isysroot "$(SDK)" -Wall -Wextra -Wno-unused-parameter -Wl,-dead_strip -framework AppKit -framework Foundation -framework QuartzCore -framework Carbon -framework Metal -framework CoreText
+COMMON := -Ibuild -fobjc-arc -fmodules -flto -DNDEBUG -mmacosx-version-min=13.0 -isysroot "$(SDK)" -Wall -Wextra -Wno-unused-parameter -Wl,-dead_strip -framework AppKit -framework Foundation -framework QuartzCore -framework Carbon -framework Metal -framework CoreText
 CODESIGN_IDENTITY ?= -
 RELEASE_CODESIGN_IDENTITY ?= F95605C333732A3AA6C9FCD24E1170B03B19DCE7
 SIGNING_REQUIREMENTS := Resources/Termatica.requirements
@@ -26,13 +26,26 @@ SIGN_APP = if [ "$(CODESIGN_IDENTITY)" = "-" ]; then codesign --force --sign - $
 
 all: release
 
+build/TerminalShader.inc: Resources/Terminal.metal
+	@mkdir -p build
+	@python3 -c 'import json,sys; print("@"+json.dumps(sys.stdin.read()))' < $< > $@
+
+METAL_LIB := $(APP)/Contents/Resources/Terminal.metallib
+ifneq ($(shell xcrun -f metal 2>/dev/null),)
+$(METAL_LIB): Resources/Terminal.metal
+	@mkdir -p $(dir $@)
+	xcrun -sdk macosx metal -mmacosx-version-min=13.0 -c $< -o build/Terminal.air
+	xcrun -sdk macosx metallib build/Terminal.air -o $@
+release: $(METAL_LIB)
+endif
+
 release: $(BIN) $(SHORTCLI) $(PLIST) $(ICON) $(THEMES) $(SHELL_INTEGRATION_RESOURCES) $(BENCHMARK_RESOURCES) $(SYSTEM_MONITOR_RESOURCE) $(SCRIPTING_DEFINITION)
 	$(SIGN_APP)
 	@if [ "$(CODESIGN_IDENTITY)" != "-" ]; then codesign --verify --deep --strict -R '=certificate leaf = H"f95605c333732a3aa6c9fcd24e1170b03b19dce7" and identifier "com.termatica.Termatica"' $(APP); fi
 	@bytes=$$(find $(APP) -type f -exec stat -f '%z' {} + | awk '{s+=$$1} END {print s}'); \
 	  test "$$bytes" -le 1625293 || { echo "Size limit exceeded: $$bytes bytes"; exit 1; }
 
-$(BIN): $(SOURCES)
+$(BIN): $(SOURCES) build/TerminalShader.inc
 	@mkdir -p $(dir $@)
 	@mkdir -p $(ARCH_DIR)
 	xcrun clang $(COMMON) -O2 -arch arm64 -o $(ARCH_DIR)/Termatica-arm64 $(SOURCES)
@@ -42,7 +55,7 @@ $(BIN): $(SOURCES)
 	lipo -create -segalign x86_64 0x1000 -segalign arm64 0x4000 $(ARCH_DIR)/Termatica-arm64 $(ARCH_DIR)/Termatica-x86_64 -output $@
 	strip -x $@
 
-$(BENCH): $(SOURCES)
+$(BENCH): $(SOURCES) build/TerminalShader.inc
 	@mkdir -p $(dir $@)
 	xcrun clang $(COMMON) -O2 -DTERMATICA_BENCHMARKS=1 -arch $$(uname -m) -o $@ $(SOURCES)
 	strip -x $@
@@ -95,6 +108,10 @@ benchmark-decoder: $(BENCH)
 benchmark-core: $(BENCH)
 	TERMATICA_CONFIG_DIR=/tmp/termatica-core-benchmark $(BENCH) --benchmark-core 33554432
 
+.PHONY: benchmark-stream
+benchmark-stream: $(BENCH)
+	TERMATICA_CONFIG_DIR="$(CURDIR)/build/stream-config" $(BENCH) --benchmark-stream
+
 benchmark-experience: $(BENCH)
 	TERMATICA_CONFIG_DIR=/tmp/termatica-experience-benchmark $(BENCH) --benchmark-experience 240 10
 
@@ -110,7 +127,7 @@ install: release
 check: release $(BENCH)
 	@set -eux; tmp=$$(mktemp -d /tmp/termatica-check.XXXXXX); \
 	  automation_pid=""; trap 'test -z "$$automation_pid" || kill "$$automation_pid" 2>/dev/null || true; rm -rf "$$tmp"' EXIT; \
-	  TERMATICA_CONFIG_DIR="$$tmp" $(CLI) version | grep -q '^Termatica 1.14.21$$'; \
+	  TERMATICA_CONFIG_DIR="$$tmp" $(CLI) version | grep -q '^Termatica 1.15.0$$'; \
 	  TERMATICA_CONFIG_DIR="$$tmp" $(CLI) >"$$tmp/help.out"; \
 	  TERMATICA_CONFIG_DIR="$$tmp" $(SHORTCLI) >"$$tmp/short-help.out"; \
 	  cmp "$$tmp/help.out" "$$tmp/short-help.out"; \
@@ -176,7 +193,7 @@ check: release $(BENCH)
 	  ! TERMATICA_CONFIG_DIR="$$automation_root" $(SHORTCLI) automation close window; \
 	  kill "$$automation_pid"; wait "$$automation_pid" 2>/dev/null || true; automation_pid=""; \
 	  test "$$(readlink $(SHORTCLI))" = Termatica; \
-	  test "$$(TERMATICA_CONFIG_DIR="$$tmp" $(SHORTCLI) v)" = 'Termatica 1.14.21'; \
+	  test "$$(TERMATICA_CONFIG_DIR="$$tmp" $(SHORTCLI) v)" = 'Termatica 1.15.0'; \
 	  ! TERMATICA_CONFIG_DIR="$$tmp" $(CLI) completions zsh | grep -q 'renderer'; \
 	  test "$$(TERMATICA_CONFIG_DIR="$$tmp" $(SHORTCLI) cf path)" = "$$tmp/configs/default.json"; \
 	  test "$$(readlink "$$tmp/config.json")" = configs/default.json; \
@@ -403,6 +420,8 @@ check: release $(BENCH)
 	  zsh -n scripts/benchmark-terminals.sh; \
 	  python3 -B -c 'compile(open("scripts/benchmark_probe.py").read(), "scripts/benchmark_probe.py", "exec")'; \
 	  python3 -B -c 'compile(open("scripts/tui_mouse_probe.py").read(), "scripts/tui_mouse_probe.py", "exec")'; \
+	  TERMATICA_CONFIG_DIR="$$tmp/stream" $(BENCH) --benchmark-stream >"$$tmp/stream.json"; \
+	  python3 scripts/check-performance.py "$$tmp/stream.json"; \
 	  TERMATICA_CONFIG_DIR="$$tmp/self-test" $(BENCH) --terminal-self-test | grep -q '^terminal-self-test ok'; \
 	  TERMATICA_CONFIG_DIR="$$tmp/renderer-test" $(BENCH) --renderer-self-test | grep -q '^renderer-self-test ok'; \
 	  TERMATICA_CONFIG_DIR="$$tmp/renderer-switch-test" $(BENCH) --renderer-switch-self-test | grep -q '^renderer-switch-self-test ok'; \
@@ -435,12 +454,12 @@ check: release $(BENCH)
 	  fixture_url="file://$$fixture/Termatica-macOS-universal.zip"; \
 	  printf '{"tag_name":"v9.9.9","assets":[{"name":"Termatica-macOS-universal.zip","browser_download_url":"%s","digest":"sha256:%s"}]}\n' "$$fixture_url" "$$digest" > "$$fixture/release.json"; \
 	  set +e; \
-	  TERMATICA_CONFIG_DIR="$$tmp" TERMATICA_UPDATE_API="file://$$fixture/release.json" $(CLI) update check >"$$tmp/update-check.out"; \
+	  TERMATICA_CONFIG_DIR="$$tmp" TERMATICA_UPDATE_API="file://$$fixture/release.json" $(SHORTCLI) u check >"$$tmp/update-check.out"; \
 	  update_status=$$?; \
 	  set -e; \
 	  test "$$update_status" = 10; \
-	  grep -q 'Update available: 1.14.21 -> v9.9.9' "$$tmp/update-check.out"; \
-	  TERMATICA_CONFIG_DIR="$$tmp" TERMATICA_UPDATE_API="file://$$fixture/release.json" TERMATICA_UPDATE_DESTINATION="$$tmp/install-target/Termatica.app" $(CLI) update >"$$tmp/update.out"; \
+	  grep -q 'Update available: 1.15.0 -> v9.9.9' "$$tmp/update-check.out"; \
+	  TERMATICA_CONFIG_DIR="$$tmp" TERMATICA_UPDATE_API="file://$$fixture/release.json" TERMATICA_UPDATE_DESTINATION="$$tmp/install-target/Termatica.app" $(SHORTCLI) u >"$$tmp/update.out"; \
 	  test "$$(defaults read "$$tmp/install-target/Termatica.app/Contents/Info" CFBundleShortVersionString)" = 9.9.9; \
 	  codesign --verify --deep --strict "$$tmp/install-target/Termatica.app"; \
 	  printf '{"tag_name":"v9.9.9","assets":[{"name":"Termatica-macOS-universal.zip","browser_download_url":"%s","digest":"sha256:%064d"}]}\n' "$$fixture_url" 0 > "$$fixture/bad-release.json"; \

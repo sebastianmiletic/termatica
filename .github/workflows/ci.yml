@@ -7,9 +7,19 @@ on:
 
 jobs:
   macos:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
+      - name: Select a toolchain with the Metal compiler
+        run: |
+          for developer in /Applications/Xcode_16.4.app/Contents/Developer "$(xcode-select -p)"; do
+            if DEVELOPER_DIR="$developer" xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+              echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "Missing Metal compiler" >&2
+          exit 1
       - name: Build and test universal app
         run: make check
       - name: Verify size budget

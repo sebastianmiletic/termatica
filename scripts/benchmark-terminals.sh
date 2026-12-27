@@ -189,9 +189,11 @@ measure_startup() {
     stamp="$output/$name-startup-$index.ns"
     pid=
     : > "$stamp"
-    start=$(/usr/bin/python3 -c 'import time; print(time.monotonic_ns())')
     if [[ "$name" == termatica ]]; then
       configure_term_command "/usr/bin/python3 '$probe' '$stamp'"
+    fi
+    start=$(/usr/bin/python3 -c 'import time; print(time.monotonic_ns())')
+    if [[ "$name" == termatica ]]; then
       TERMATICA_CONFIG_DIR="$config" TERMATICA_NO_BLUR=1 "$term" >/dev/null 2>&1 &
       pid=$!
     elif [[ "$name" == kitty ]]; then
@@ -206,6 +208,7 @@ measure_startup() {
       pid=$(launch_extra "$name" "/usr/bin/python3 '$probe' '$stamp'" "$output/$name-startup-$index.log")
       pids+=($pid)
     fi
+    pids=($pid)
     wait_for_file "$stamp"
     child=$(<"$stamp")
     /usr/bin/python3 -c "print(round(($child-$start)/1_000_000, 3))" >> "$result"
@@ -239,12 +242,13 @@ measure_memory() {
     pid=$(launch_extra "$name" "/usr/bin/python3 '$probe' '$stamp'" "$output/$name-memory-app.log")
     pids+=($pid)
   fi
+  pids=($pid)
   wait_for_file "$stamp"
   sleep 1
   {
     ps -o pid=,rss=,vsz=,command= -p "$pid"
     vmmap -summary "$pid" 2>/dev/null | grep -E \
-      'Physical footprint:|Physical footprint \\(peak\\):'
+      'Physical footprint:|Physical footprint \(peak\):' || true
   } > "$output/$name-memory.txt"
   stop_pid "$pid"
   pids=()
@@ -252,7 +256,7 @@ measure_memory() {
 
 {
   print "terminal\tversion\tbundle_kib"
-  print "termatica\t$("$term" --version | awk 'NR==1{print}')\t$(( $(du -sk "$term_app" | awk '{print $1}') ))"
+  print "termatica\t$(TERMATICA_CONFIG_DIR="$config" "$term_cli" version | awk 'NR==1{print}')\t$(( $(du -sk "$term_app" | awk '{print $1}') ))"
   print "ghostty\t$("$ghostty" +version | awk 'NR==1{print}')\t$(( $(du -sk "$ghostty_app" | awk '{print $1}') ))"
   print "kitty\t$("$kitty" --version)\t$(( $(du -sk "$kitty_app" | awk '{print $1}') ))"
   [[ -x "$alacritty" ]] && print "alacritty\t$("$alacritty" --version | awk 'NR==1{print}')\t$(( $(du -sk "$alacritty_app" | awk '{print $1}') ))"
