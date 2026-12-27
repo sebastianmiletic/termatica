@@ -420,6 +420,7 @@ check: release $(BENCH)
 	  zsh -n scripts/benchmark-terminals.sh; \
 	  python3 -B -c 'compile(open("scripts/benchmark_probe.py").read(), "scripts/benchmark_probe.py", "exec")'; \
 	  python3 -B -c 'compile(open("scripts/tui_mouse_probe.py").read(), "scripts/tui_mouse_probe.py", "exec")'; \
+	  python3 scripts/check-launch.py; \
 	  TERMATICA_CONFIG_DIR="$$tmp/stream" $(BENCH) --benchmark-stream >"$$tmp/stream.json"; \
 	  python3 scripts/check-performance.py "$$tmp/stream.json"; \
 	  TERMATICA_CONFIG_DIR="$$tmp/self-test" $(BENCH) --terminal-self-test | grep -q '^terminal-self-test ok'; \

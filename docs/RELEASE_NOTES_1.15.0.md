@@ -11,6 +11,7 @@ Termatica now shows the full terminal immediately during the launch fade. New pr
 
 ## Scrollback and verification
 
+- Start new PTYs with usable dimensions and prevent a late Metal completion from revealing a pre-resize frame.
 - Fix a crash while viewing scrollback after changing the terminal width. Keep history when new output arrives after resizing. Rows are clipped or padded to fit the new width.
 - Correct search navigation in scrolled history.
 - Exercise incremental rendering against full snapshots with four terminal views, Unicode, ANSI diffs, simulated typing and resize events.

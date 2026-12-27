@@ -115,6 +115,7 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
     BOOL _renderScheduled;
     BOOL _stopped;
     TRenderMetrics _metrics;
+    uint64_t _surfaceRevision;
     NSMutableDictionary<NSString *,NSValue *> *_glyphs;
     NSMutableDictionary<NSValue *,NSDictionary *> *_imageTextures;
     NSMutableArray<NSValue *> *_imageLRU;
@@ -259,8 +260,13 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
 
 - (BOOL)configureWithMetrics:(TRenderMetrics)metrics error:(NSError **)error {
     if(metrics.rows==0||metrics.columns==0||metrics.viewportWidth<=0||metrics.viewportHeight<=0){if(error)*error=[NSError errorWithDomain:@"TermaticaMetal" code:5 userInfo:@{NSLocalizedDescriptionKey:@"invalid render metrics"}];return NO;}
-    BOOL glyphMetricsChanged=_metrics.cellWidth>0&&(_metrics.cellWidth!=metrics.cellWidth||_metrics.cellHeight!=metrics.cellHeight||_metrics.scale!=metrics.scale);
-    _metrics=metrics;
+    BOOL glyphMetricsChanged;
+    @synchronized(_stateLock){
+        glyphMetricsChanged=_metrics.cellWidth>0&&(_metrics.cellWidth!=metrics.cellWidth||_metrics.cellHeight!=metrics.cellHeight||_metrics.scale!=metrics.scale);
+        if(glyphMetricsChanged||_metrics.rows!=metrics.rows||_metrics.columns!=metrics.columns||
+           _metrics.viewportWidth!=metrics.viewportWidth||_metrics.viewportHeight!=metrics.viewportHeight)_surfaceRevision++;
+        _metrics=metrics;
+    }
     if(glyphMetricsChanged)dispatch_async(_renderQueue,^{[self resetAtlas];[self removeAllImageTextures];});
     void (^applyPresentationFrame)(void)=^{[self setPresentationFrame:CGRectMake(0,0,metrics.viewportWidth,metrics.viewportHeight) scale:metrics.scale];};
     if(NSThread.isMainThread)applyPresentationFrame();else dispatch_async(dispatch_get_main_queue(),applyPresentationFrame);
@@ -404,10 +410,13 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
 
 - (void)renderSnapshot:(TRenderSnapshot *)snapshot snapshotWaitMilliseconds:(double)snapshotWaitMilliseconds {
     if(_stopped||!snapshot.isValid)return;
-    @synchronized(_stateLock){TRenderMetrics current=_metrics,frame=snapshot.metrics;if(current.rows!=frame.rows||current.columns!=frame.columns||current.viewportWidth!=frame.viewportWidth||current.viewportHeight!=frame.viewportHeight||current.scale!=frame.scale)return;}
+    uint64_t revision;
+    @synchronized(_stateLock){revision=_surfaceRevision;TRenderMetrics current=_metrics,frame=snapshot.metrics;if(current.rows!=frame.rows||current.columns!=frame.columns||current.viewportWidth!=frame.viewportWidth||current.viewportHeight!=frame.viewportHeight||current.scale!=frame.scale)return;}
     if(getenv("TERMATICA_METAL_FORCE_COMMAND_FAILURE")){[self fail:@"forced Metal command failure" code:12];return;}
     dispatch_semaphore_wait(_inFlightSemaphore,DISPATCH_TIME_FOREVER);
-    if(_stopped){dispatch_semaphore_signal(_inFlightSemaphore);return;}
+    @synchronized(_stateLock){
+        if(_stopped||revision!=_surfaceRevision){dispatch_semaphore_signal(_inFlightSemaphore);return;}
+    }
     id<CAMetalDrawable> drawable=[_metalLayer nextDrawable];if(!drawable){@synchronized(_stateLock){if(!_pendingSnapshot||snapshot.generation>_pendingSnapshot.generation){_pendingSnapshot=snapshot;_pendingSnapshotTime=CFAbsoluteTimeGetCurrent();}}dispatch_semaphore_signal(_inFlightSemaphore);return;}
     CFAbsoluteTime cpuStart=CFAbsoluteTimeGetCurrent();
     NSMutableData *instances=_instanceScratch;[instances setLength:0];_atlasResetDuringBuild=NO;
@@ -451,7 +460,16 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
 #if TERMATICA_BENCHMARKS
             self.lastFramePixels=pixels;self.lastFramePixelWidth=readbackWidth;self.lastFramePixelHeight=readbackHeight;self.lastFrameBytesPerRow=readbackStride;self.lastFrameColorGlyphCount=colorGlyphCount;self.lastFrameFallbackGlyphCount=fallbackGlyphCount;
 #endif
-        }}if(reveal)dispatch_async(dispatch_get_main_queue(),^{if(!self->_stopped)self->_metalLayer.hidden=NO;});dispatch_semaphore_signal(self->_inFlightSemaphore);
+        }}
+        // Completion and visibility run on different queues. A resize in between
+        // must keep the new surface hidden until its own frame is ready.
+        if(reveal)dispatch_async(dispatch_get_main_queue(),^{
+            @synchronized(self->_stateLock){
+                if(self->_stopped||revision!=self->_surfaceRevision)return;
+            }
+            self->_metalLayer.hidden=NO;
+        });
+        dispatch_semaphore_signal(self->_inFlightSemaphore);
     }];@synchronized(_stateLock){_lastCommandBuffer=command;}[command commit];
 }
 
