@@ -13,6 +13,69 @@ repetitions=${TERMATICA_BENCHMARK_REPETITIONS:-1}
 timeout_seconds=${TERMATICA_BENCHMARK_TIMEOUT:-180}
 total_terminals=$([[ ${1:-termatica} == all ]] && print 6 || print 1)
 cache_root=${TERMATICA_BENCHMARK_OUTPUT_ROOT:-"$HOME/Library/Caches/Termatica/Benchmarks"}
+cache_root=${cache_root:a}
+rotation=${TERMATICA_BENCHMARK_ROTATION:-0}
+[[ $rotation == [0-5] ]] || exit 2
+if [[ $benchmark_mode == full ]]; then
+  export TERMATICA_BENCHMARK_REPETITIONS=${TERMATICA_BENCHMARK_REPETITIONS:-3}
+  trap 'exit 130' INT TERM HUP
+  for offset in {0..4}; do
+    print "Round $((offset+1))/5"
+    TERMATICA_BENCHMARK_ROTATION=$offset /bin/zsh "$0" all "$font_name" "$font_size" "$term_exec" "$active_config" || exit $?
+  done
+  exit 0
+fi
+
+if [[ $benchmark_mode == history || $benchmark_mode == compare || $benchmark_mode == export ]]; then
+  # Use only complete, fresh comparisons. Saved peers can be arbitrarily old.
+  typeset -a matrices
+  matrices=()
+  for manifest in "$cache_root"/[0-9]*-*/manifest.tsv(NOn); do
+    matrix="${manifest:h}/matrix.tsv"
+    [[ -f $matrix ]] || continue
+    awk -F '\t' '$2=="OK" && $3=="FRESH"{n++} END{exit n!=6}' "$manifest" || continue
+    awk -F '\t' 'NF!=8{exit 1} NR>1{for(i=3;i<=8;i++)if($i!~/^[0-9]+([.][0-9]+)?$/ || $i<=0)exit 1} END{if(NR!=14 || $1!="summary")exit 1}' "$matrix" || continue
+    matrices+=("$matrix")
+    (( ${#matrices} >= 20 )) && break
+  done
+  (( ${#matrices} )) || { print -u2 "No complete six-terminal runs. Run t b all first."; exit 1; }
+  case $benchmark_mode in
+    history)
+      printf '%-18s %10s %10s %8s\n' 'UTC' 'Version' 'MB/s' 'Wins'
+      for matrix in "$matrices[@]"; do
+        version=$(awk -F '\t' '$1=="termatica"{print $5}' "${matrix:h}/manifest.tsv")
+        awk -F '\t' -v stamp="${matrix:h:t}" -v version="${version#Termatica }" '
+          NR>=2 && NR<=13 {win=1; for(i=4;i<=8;i++)if($i>=$3)win=0; wins+=win}
+          END{printf "%-18s %10s %10.1f %5d/12\n",substr(stamp,1,16),version,$3,wins}' "$matrix"
+      done ;;
+    compare)
+      (( ${#matrices} >= 2 )) || { print -u2 "Two fresh runs required."; exit 1; }
+      printf '%-23s %9s %9s %9s\n' 'Termatica MB/s' Previous Latest Change
+      awk -F '\t' 'NR==FNR{old[FNR]=$3;next}
+        FNR>1{printf "%-23s %9.1f %9.1f %+8.1f%%\n",$1" "$2,old[FNR],$3,100*($3/old[FNR]-1)}' "$matrices[2]" "$matrices[1]" ;;
+    export)
+      case ${6:-json} in
+        csv) tr '\t' ',' < "$matrices[1]" ;;
+        md|markdown) awk -F '\t' '{gsub(/\t/," | ");print "| "$0" |"} NR==1{print "|---|---|---:|---:|---:|---:|---:|---:|"}' "$matrices[1]" ;;
+        json) awk -F '\t' 'NR==1{for(i=1;i<=NF;i++)key[i]=$i;print "[";next}
+          {
+            if (NR>2) printf ",\n"
+            printf "  {"
+            for(i=1;i<=NF;i++){
+              if(i>1)printf ","
+              printf "\"%s\":",key[i]
+              if(i<=2)printf "\"%s\"",$i
+              else printf "%s",$i
+            }
+            printf "}"
+          }
+          END{print "\n]"}' "$matrices[1]" ;;
+        *) print -u2 "Expected json, csv or md"; exit 2 ;;
+      esac ;;
+  esac
+  exit $?
+fi
+
 run_stamp=$(date -u +%Y%m%dT%H%M%SZ)
 output="$cache_root/$run_stamp-$$"
 latest="$cache_root/latest"
@@ -297,17 +360,24 @@ fi
 printf 'Repetitions: %s per workload.\n' "$repetitions"
 print 'Uses temporary terminal windows.'
 print
-run_external termatica 1 "$term_exec" "${term_exec:h:h:h}"
 source_kinds[termatica]=FRESH
 source_times[termatica]=$run_stamp
 if [[ $benchmark_mode == all ]]; then
-  run_external kitty 2 "$kitty" "$kitty_app"
-  run_external ghostty 3 "$ghostty" "$ghostty_app"
-  run_external alacritty 4 "$alacritty" "$alacritty_app"
-  run_external wezterm 5 "$wezterm" "$wezterm_app"
-  run_external rio 6 "$rio" "$rio_app"
+  order=(termatica kitty ghostty alacritty wezterm rio)
+  for number in {1..6}; do
+    name=$order[$(( (number-1+rotation)%6+1 ))]
+    case $name in
+      termatica) run_external termatica "$number" "$term_exec" "${term_exec:h:h:h}" ;;
+      kitty) run_external kitty "$number" "$kitty" "$kitty_app" ;;
+      ghostty) run_external ghostty "$number" "$ghostty" "$ghostty_app" ;;
+      alacritty) run_external alacritty "$number" "$alacritty" "$alacritty_app" ;;
+      wezterm) run_external wezterm "$number" "$wezterm" "$wezterm_app" ;;
+      rio) run_external rio "$number" "$rio" "$rio_app" ;;
+    esac
+  done
   for name in kitty ghostty alacritty wezterm rio; do source_kinds[$name]=FRESH; source_times[$name]=$run_stamp; done
 else
+  run_external termatica 1 "$term_exec" "${term_exec:h:h:h}"
   for name in kitty ghostty alacritty wezterm rio; do load_saved "$name"; done
 fi
 
@@ -364,6 +434,7 @@ done
   print "repetitions\t$repetitions"
   print "font\t$font_name $font_size"
   print "mode\t$benchmark_mode"
+  print "rotation\t$rotation"
   for name in $terminals; do print "$name\t${states[$name]:-FAILED}\t${source_kinds[$name]:-NONE}\t${source_times[$name]:--}\t${versions[$name]:-unavailable}"; done
 } > "$output/manifest.tsv"
 

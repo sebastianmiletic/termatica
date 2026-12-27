@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.16.0
+
+- Batch sustained PTY traffic, cap reads at 64 KiB and close the descriptor after the reader stops.
+- Scan ASCII and control strings with NEON or SSE2, handle split terminators and discard oversized strings.
+- Defer image allocations for transparent data and refresh the display when images land.
+- Add synthetic streaming and multitasking tests, rotated comparisons, history and exports.
+- Publish [five Apple M4 comparisons](benchmarks/2026-12-27-v1.16.0) with all 60 throughput results.
+
 ## 1.15.1
 
 - Run `termatica bench` directly in the shell without a running app or Kitty.

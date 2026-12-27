@@ -58,3 +58,34 @@ with tempfile.TemporaryDirectory() as config:
                 os.close(slave)
             os.close(master)
 print("Inline benchmark checks passed")
+
+# Check report selection, failures and export formats without launching any peers.
+import csv
+import json
+import shutil
+with tempfile.TemporaryDirectory() as root:
+    env.update(TERMATICA_BENCHMARK_OUTPUT_ROOT=root, TERMATICA_CONFIG_DIR=root)
+    def report(*args):
+        return run("t", "b", *args, stdout=subprocess.PIPE, check=True).stdout.decode()
+    assert run("t", "b", "history", stdout=subprocess.PIPE).returncode == 1
+    source = bin_dir.parents[3] / "benchmarks/2026-12-27-v1.15.1"
+    for i in (1, 2, 3):
+        dest = Path(root) / f"20261227T13200{i}Z-123"
+        dest.mkdir()
+        for name in ("manifest.tsv", "matrix.tsv"):
+            shutil.copy(source / f"run-{min(i,2)}" / name, dest)
+    manifest = dest / "manifest.tsv"
+    manifest.write_text(manifest.read_text().replace("FRESH", "SAVED"))
+    history = report("history").splitlines()
+    assert len(history) == 3 and "132002" in history[1], history
+    assert "197.5" in report("compare")
+    data = json.loads(report("export"))
+    assert len(data) == 13 and data[-1]["termatica"] == 197.5
+    assert list(csv.reader(report("export", "csv").splitlines()))[-1][2] == "197.5"
+    assert "| summary |" in report("export", "md")
+    assert run("t", "b", "export", "bad", stdout=subprocess.PIPE).returncode == 2
+    for mode in ("ai", "streaming", "multitasking"):
+        output = report(mode)
+        assert "Markdown" in output and "Progress" in output and "P95" in output
+        assert ("4 models" in output) == (mode == "multitasking")
+print("Benchmark modes and exports passed")

@@ -5,7 +5,7 @@
 <h1 align="center">Termatica</h1>
 
 <p align="center"><strong>Native macOS terminal under 2 MB</strong><br>
-No. 1 for aggregate throughput in our six-terminal Apple M4 benchmark</p>
+No. 1 in all 60 throughput measurements across five Apple M4 runs</p>
 
 <p align="center">
   <a href="https://github.com/sebastianmiletic/termatica/releases/latest/download/Termatica-macOS-universal.dmg"><strong>Download DMG</strong></a> ·
@@ -37,32 +37,34 @@ Restart Termatica after updating. The optional launch check tells you when a new
 
 ## Performance
 
-**196.2 MB/s overall** across two runs on Apple M4. Termatica led both
-runs and won 14 of 24 individual tests. Alacritty led image streams and
-render-enabled Unicode. Kitty led long escape sequences.
+**Termatica 1.16.0 won 24/24** in the first two rounds, averaging
+294.0 MB/s. It kept the lead in three more rounds. Here are the results
+across all five rounds on one Apple M4 Mac with 16 GB of memory.
 
 | Terminal | Parser | Render enabled | Overall | Wins |
 |---|---:|---:|---:|---:|
-| Termatica | 201.3 | 191.2 | **196.2** | 14/24 |
-| Alacritty | 154.5 | 180.6 | **167.1** | 6/24 |
-| Kitty | 129.1 | 102.8 | **115.2** | 4/24 |
-| Rio | 84.3 | 84.6 | **84.4** | 0/24 |
-| Ghostty | 79.0 | 85.1 | **82.0** | 0/24 |
-| WezTerm | 80.2 | 70.3 | **75.1** | 0/24 |
+| Termatica | 295.5 | 296.8 | **296.2** | 60/60 |
+| Alacritty | 150.9 | 180.3 | **165.0** | 0/60 |
+| Kitty | 125.3 | 118.0 | **121.6** | 0/60 |
+| Ghostty | 80.5 | 87.6 | **84.0** | 0/60 |
+| Rio | 85.2 | 78.7 | **81.9** | 0/60 |
+| WezTerm | 78.0 | 67.2 | **72.4** | 0/60 |
 
-Rates are in MB/s. Overall is the geometric mean of six workloads in two
-modes across two runs. Each workload used three repetitions. Render-enabled
-throughput measures accepted data while drawing can happen asynchronously.
-Startup, memory and input latency are separate measures.
+Rates are geometric means in MB/s. Each round ran six workloads in two
+modes with three repetitions each. Render-enabled throughput measures
+accepted output while drawing can continue asynchronously. Startup,
+memory use and input latency are separate measures.
 
-[All results and raw logs](benchmarks/2026-12-27-v1.15.1) · [Method and limitations](docs/BENCHMARKS.md) · [Startup and memory](docs/BENCHMARKS.md#115-development-comparison)
+[Every result and driver log](benchmarks/2026-12-27-v1.16.0) · [Method](docs/BENCHMARKS.md) · [Startup and memory](docs/BENCHMARKS.md#115-development-comparison)
 
 ## Run it yourself
 
 ```sh
 termatica bench          # Local throughput and offscreen paint timings
+termatica bench ai       # Synthetic coding assistant output
 termatica bench all      # Compare installed terminals
-termatica bench saved    # Rerun Termatica against saved results
+termatica bench full     # Five rounds with rotated launch order
+termatica bench history  # Review complete comparisons
 ```
 
 The local test needs no other app. Comparisons use Kitty's benchmark driver

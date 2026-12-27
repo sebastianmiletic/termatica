@@ -1,4 +1,9 @@
 #import "TerminalCore.h"
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#elif defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 enum { TDecodeText, TDecodeEscape, TDecodeCSI, TDecodeOSC, TDecodeOSCEscape, TDecodeDCS, TDecodeDCSEscape, TDecodeIgnoredOSC, TDecodeIgnoredOSCEscape };
 enum { TDecoderStringLimit = 1398208 };
@@ -140,13 +145,13 @@ static inline void TDecoderAppendStringBytes(TDecoderState *decoder,const uint8_
         if(!accepted){decoder->stringDiscarded=true;return;}
     }
     size_t available=TDecoderStringLimit-decoder->stringLength,take=MIN(available,length);
-    if(!take)return;
+    if(take!=length){decoder->stringDiscarded=true;return;}
     size_t required=decoder->stringLength+take;
     if(required>decoder->stringCapacity){
         size_t capacity=decoder->stringCapacity?:256;
         while(capacity<required)capacity=MIN((size_t)TDecoderStringLimit,capacity*2);
         uint8_t *next=realloc(decoder->stringBytes,capacity);
-        if(!next)return;
+        if(!next){decoder->stringDiscarded=true;return;}
         decoder->stringBytes=next;
         decoder->stringCapacity=capacity;
     }
@@ -173,6 +178,21 @@ static inline void TDecoderEmitCodepoint(TDecoderState *decoder,const TDecoderSi
 }
 
 static inline const uint8_t *TDecoderFindStringStop(const uint8_t *bytes,size_t length) {
+    // Inspect only complete vectors. Both BEL and ESC may terminate a control string.
+#if defined(__aarch64__)
+    while(length>=16){
+        uint8x16_t v=vld1q_u8(bytes);
+        if(vmaxvq_u8(vorrq_u8(vceqq_u8(v,vdupq_n_u8(7)),vceqq_u8(v,vdupq_n_u8(27)))))break;
+        bytes+=16;length-=16;
+    }
+#elif defined(__SSE2__)
+    while(length>=16){
+        __m128i v=_mm_loadu_si128((const __m128i *)bytes);
+        unsigned mask=_mm_movemask_epi8(_mm_or_si128(_mm_cmpeq_epi8(v,_mm_set1_epi8(7)),_mm_cmpeq_epi8(v,_mm_set1_epi8(27))));
+        if(mask)return bytes+__builtin_ctz(mask);
+        bytes+=16;length-=16;
+    }
+#endif
     const uint64_t ones=UINT64_C(0x0101010101010101),highs=UINT64_C(0x8080808080808080),bells=UINT64_C(0x0707070707070707),escapes=UINT64_C(0x1b1b1b1b1b1b1b1b);
     while(length>=8){uint64_t word;memcpy(&word,bytes,8);uint64_t bell=word^bells,escape=word^escapes;if(((bell-ones)&~bell&highs)|((escape-ones)&~escape&highs)){for(size_t i=0;i<8;i++)if(bytes[i]==7||bytes[i]==27)return bytes+i;}bytes+=8;length-=8;}
     while(length){if(*bytes==7||*bytes==27)return bytes;bytes++;length--;}
@@ -221,17 +241,9 @@ void TDecoderConsume(TDecoderState *decoder,const uint8_t *bytes,size_t length,c
         uint8_t byte=bytes[index];
         if(decoder->state==TDecodeText&&!decoder->utf8Needed&&byte>=0x80){size_t consumed=TDecoderConsumeValidUTF8(decoder,bytes+index,length-index,sink);if(consumed){index+=consumed-1;continue;}}
         if(decoder->state==TDecodeText&&!decoder->utf8Needed&&byte==27&&index+3<length){
-            if(bytes[index+1]==']'&&bytes[index+2]=='6'&&bytes[index+3]==';'){
-                size_t cursor=index;
-                do {
-                    const uint8_t *end=memchr(bytes+cursor+4,7,length-cursor-4);
-                    if(!end)break;
-                    cursor=(size_t)(end-bytes)+1;
-                } while(cursor+3<length&&bytes[cursor]==27&&bytes[cursor+1]==']'&&bytes[cursor+2]=='6'&&bytes[cursor+3]==';');
-                if(cursor>index){index=cursor-1;continue;}
-            }else if(bytes[index+1]=='_'&&bytes[index+2]=='G'){
-                const uint8_t *end=memchr(bytes+index+3,27,length-index-3);
-                if(end&&end+1<bytes+length&&end[1]=='\\'){
+            if(bytes[index+1]=='_'&&bytes[index+2]=='G'){
+                const uint8_t *end=TDecoderFindStringStop(bytes+index+3,length-index-3);
+                if(end&&*end==27&&end-(bytes+index+2)<=TDecoderStringLimit&&end+1<bytes+length&&end[1]=='\\'){
                     TDecoderFlushCodepoints(decoder,sink);
                     if(sink->string)sink->string(sink->context,bytes+index+2,(size_t)(end-(bytes+index+2)));
                     index=(size_t)(end-bytes)+1;
@@ -242,6 +254,19 @@ void TDecoderConsume(TDecoderState *decoder,const uint8_t *bytes,size_t length,c
         if(decoder->state==TDecodeText&&!decoder->utf8Needed&&byte>=32&&byte<127){
             TDecoderFlushCodepoints(decoder,sink);
             size_t start=index;
+#if defined(__aarch64__)
+            while(length-index>16){
+                uint8x16_t v=vld1q_u8(bytes+index+1);
+                if(vmaxvq_u8(vsubq_u8(v,vdupq_n_u8(32)))>94)break;
+                index+=16;
+            }
+#elif defined(__SSE2__)
+            while(length-index>16){
+                __m128i v=_mm_loadu_si128((const __m128i *)(bytes+index+1));
+                if(_mm_movemask_epi8(_mm_and_si128(_mm_cmpgt_epi8(v,_mm_set1_epi8(31)),_mm_cmpgt_epi8(_mm_set1_epi8(127),v)))!=65535)break;
+                index+=16;
+            }
+#endif
             while(index+1<length&&bytes[index+1]>=32&&bytes[index+1]<127)index++;
             if(sink->ascii)sink->ascii(sink->context,bytes+start,index-start+1);
             continue;

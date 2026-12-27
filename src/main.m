@@ -837,15 +837,15 @@ static int TAutomationRequest(NSDictionary *request,BOOL print){NSDictionary *re
 static int TRunLaunchRecipeCLI(int argc,const char *argv[]){if(argc<4){fputs("usage: termatica automation recipe [list|show|save|run|remove] ...\n",stderr);return 2;}NSString *action=[[NSString stringWithUTF8String:argv[3]] lowercaseString];NSMutableDictionary *store=TLaunchRecipeStore(),*recipes=store[@"recipes"];if([action isEqual:@"list"]){for(NSString *name in [recipes.allKeys sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)]){NSDictionary *recipe=recipes[name];fprintf(stdout,"%-20s  %s  %lu SSH profile(s)\n",name.UTF8String,[recipe[@"direction"] UTF8String],(unsigned long)[recipe[@"profiles"] count]);}return 0;}if([action isEqual:@"show"]&&argc==5){NSDictionary *recipe=recipes[[NSString stringWithUTF8String:argv[4]]];if(!recipe)return 1;TPrintJSON(recipe);return 0;}if([action isEqual:@"save"]&&argc>=6){NSString *name=[NSString stringWithUTF8String:argv[4]],*direction=@"horizontal";int start=5;if(!strcmp(argv[start],"--vertical")){direction=@"vertical";start++;}else if(!strcmp(argv[start],"--horizontal"))start++;if(!TSafeIdentifier(name)||start>=argc||argc-start>9){fputs("termatica automation recipe: use a safe name and 1 to 9 SSH profiles\n",stderr);return 2;}NSMutableArray *profiles=[NSMutableArray array];for(int i=start;i<argc;i++){NSString *profile=[NSString stringWithUTF8String:argv[i]];if(!TSSHProfileForName(profile)){fprintf(stderr,"termatica automation recipe: unknown SSH profile %s\n",profile.UTF8String);return 2;}[profiles addObject:profile];}recipes[name]=@{@"kind":@"ssh-layout",@"direction":direction,@"profiles":profiles};NSError *error=nil;if(!TWriteLaunchRecipeStore(store,&error)){fprintf(stderr,"termatica automation recipe: %s\n",error.localizedDescription.UTF8String);return 1;}fprintf(stdout,"saved launch recipe %s in %s\n",name.UTF8String,TLaunchRecipesPath().fileSystemRepresentation);return 0;}if(([@"remove" isEqual:action]||[@"delete" isEqual:action])&&argc==5){NSString *name=[NSString stringWithUTF8String:argv[4]];if(!recipes[name])return 1;[recipes removeObjectForKey:name];return TWriteLaunchRecipeStore(store,nil)?0:1;}if([action isEqual:@"run"]&&argc==5){NSString *name=[NSString stringWithUTF8String:argv[4]],*failure=nil;NSDictionary *recipe=recipes[name];NSArray *commands=recipe?TLaunchRecipeCommands(recipe,&failure):nil;if(!commands){fprintf(stderr,"termatica automation recipe: %s\n",(failure?:@"recipe not found").UTF8String);return 1;}return TAutomationRequest(@{@"command":@"automation",@"action":@"recipe",@"name":name,@"direction":recipe[@"direction"]?:@"horizontal",@"commands":commands},NO);}fputs("termatica automation recipe: invalid action or arguments\n",stderr);return 2;}
 static int TRunAutomationCLI(int argc,const char *argv[]){if(argc<3){fputs("usage: termatica automation [status|new-tab|new-window|close|split|focus|send|run|key|activate|recipe]\n",stderr);return 2;}NSString *action=[[NSString stringWithUTF8String:argv[2]] lowercaseString];if([action isEqual:@"recipe"])return TRunLaunchRecipeCLI(argc,argv);NSMutableDictionary *request=[@{@"command":@"automation",@"action":action} mutableCopy];BOOL print=[action isEqual:@"status"];if([@[@"new-tab",@"new-window"] containsObject:action]){for(int i=3;i<argc;i++){NSString *flag=[NSString stringWithUTF8String:argv[i]];if(i+1>=argc||![@[@"--cwd",@"--command"] containsObject:flag])return 2;request[[flag isEqual:@"--cwd"]?@"cwd":@"text"]=[NSString stringWithUTF8String:argv[++i]];}}else if([action isEqual:@"close"]){if(argc!=4)return 2;request[@"target"]=[[NSString stringWithUTF8String:argv[3]] lowercaseString];}else if([action isEqual:@"split"]){request[@"direction"]=argc>=4?[[NSString stringWithUTF8String:argv[3]] lowercaseString]:@"horizontal";for(int i=4;i<argc;i++){NSString *flag=[NSString stringWithUTF8String:argv[i]];if(i+1>=argc||![@[@"--cwd",@"--command"] containsObject:flag])return 2;request[[flag isEqual:@"--cwd"]?@"cwd":@"text"]=[NSString stringWithUTF8String:argv[++i]];}}else if([action isEqual:@"focus"]){if(argc<4)return 2;request[@"target"]=[[NSString stringWithUTF8String:argv[3]] lowercaseString];if(argc>=5)request[@"index"]=@([[NSString stringWithUTF8String:argv[4]] integerValue]);}else if([action isEqual:@"send"]||[action isEqual:@"run"]){if(argc<4)return 2;NSMutableArray *parts=[NSMutableArray array];for(int i=3;i<argc;i++)[parts addObject:[NSString stringWithUTF8String:argv[i]]];request[@"text"]=[parts componentsJoinedByString:@" "];}else if([action isEqual:@"key"]){if(argc!=4)return 2;request[@"key"]=[[NSString stringWithUTF8String:argv[3]] lowercaseString];}else if(![@[@"status",@"activate"] containsObject:action]){fputs("termatica automation: unknown action\n",stderr);return 2;}return TAutomationRequest(request,print);}
 
-static int TRunLocalBenchmark(TConfig *config);
-static int TRunComparison(TConfig *config,BOOL all) {
+static int TRunLocalBenchmark(TConfig *config,NSString *mode);
+static int TRunComparison(TConfig *config,NSString *mode,const char *format) {
     NSString *script=[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"Benchmarks/benchmark-live-matrix.sh"];
     NSString *app=[NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"Contents/MacOS/Termatica"];
     [config ensureEditableFile];
     // Replace the CLI so Ctrl-C reaches the runner and its cleanup trap.
-    execl("/bin/zsh","zsh",script.fileSystemRepresentation,all?"all":"termatica",config.fontName.UTF8String,
+    execl("/bin/zsh","zsh",script.fileSystemRepresentation,mode.UTF8String,config.fontName.UTF8String,
           [NSString stringWithFormat:@"%.1f",config.fontSize].UTF8String,app.fileSystemRepresentation,
-          config.path.fileSystemRepresentation,(char *)NULL);
+          config.path.fileSystemRepresentation,format,(char *)NULL);
     perror("termatica bench");
     return 1;
 }
@@ -859,11 +859,27 @@ static int TRunCLI(int argc, const char *argv[]) {
     }
     if([arg isEqual:@"version"]){fprintf(stdout,"Termatica %s\n",TCurrentVersion().UTF8String);return 0;}
     if([arg isEqual:@"benchmark"]||[arg isEqual:@"bench"]){
-        if(argc==2)return TRunLocalBenchmark([TConfig new]);
-        if(argc==3&&(!strcasecmp(argv[2],"all")||!strcasecmp(argv[2],"a")))return TRunComparison([TConfig new],YES);
-        if(argc==3&&!strcasecmp(argv[2],"saved"))return TRunComparison([TConfig new],NO);
+        NSString *mode=argc>2?[@(argv[2]) lowercaseString]:@"local";
+        if(argc<=3&&[@[@"local",@"ai",@"streaming",@"multitasking",@"stress"] containsObject:mode])
+            return TRunLocalBenchmark([TConfig new],mode);
+        if([mode isEqual:@"a"])mode=@"all";
+        if([mode isEqual:@"saved"])mode=@"termatica";
+        if((argc==3&&[@[@"all",@"termatica",@"full",@"history",@"compare",@"export"] containsObject:mode])||
+           (argc==4&&[mode isEqual:@"export"]))
+            return TRunComparison([TConfig new],mode,argc==4?argv[3]:NULL);
         BOOL help=argc==3&&(!strcmp(argv[2],"--help")||!strcmp(argv[2],"help"));
-        fputs("Usage: termatica bench [all|saved]\n  t b     Local throughput and paint timings\n  t b a   Compare installed terminals using Kitty\n  t b saved   Compare with cached peers\n",help?stdout:stderr);
+        fputs("Usage: termatica bench [mode]\n"
+              "  t b                       Local throughput and paint timings\n"
+              "  t b ai                    Synthetic coding assistant output\n"
+              "  t b streaming             Small streaming writes\n"
+              "  t b multitasking          Four interleaved terminal models\n"
+              "  t b stress                Sustained four-model load\n"
+              "  t b all                   Compare installed terminals using Kitty\n"
+              "  t b saved                 Compare with cached peers\n"
+              "  t b full                  Five fresh comparisons with rotated order\n"
+              "  t b history               Last 20 complete comparisons\n"
+              "  t b compare               Changes since the previous comparison\n"
+              "  t b export [json|csv|md]  Latest complete matrix\n",help?stdout:stderr);
         return help?0:2;
     }
     if([arg isEqual:@"ssh"])return TRunSSHCLI(argc,argv);
@@ -1035,7 +1051,7 @@ static void TKittyByteControls(const uint8_t *bytes,NSUInteger headerEnd,uint8_t
     for(NSUInteger start=1;start<headerEnd;){NSUInteger end=start;while(end<headerEnd&&bytes[end]!=',')end++;if(end>start+2&&bytes[start+1]=='='){if(bytes[start]=='a')*action=bytes[start+2];else if(bytes[start]=='m')*more=bytes[start+2]=='1';}start=end+1;}
 }
 static BOOL TKittyBase64IsZero(const uint8_t *bytes,NSUInteger length){
-    const uint64_t allA=UINT64_C(0x4141414141414141);while(length>=32){uint64_t a,b,c,d;memcpy(&a,bytes,8);memcpy(&b,bytes+8,8);memcpy(&c,bytes+16,8);memcpy(&d,bytes+24,8);if((a^allA)|(b^allA)|(c^allA)|(d^allA))break;bytes+=32;length-=32;}while(length>=8){uint64_t word;memcpy(&word,bytes,8);if(word!=allA)break;bytes+=8;length-=8;}while(length){uint8_t byte=*bytes++;if(byte!='A'&&byte!='=')return NO;length--;}return YES;
+    const uint64_t allA=UINT64_C(0x4141414141414141);while(length>=32){uint64_t a,b,c,d;memcpy(&a,bytes,8);memcpy(&b,bytes+8,8);memcpy(&c,bytes+16,8);memcpy(&d,bytes+24,8);if((a^allA)|(b^allA)|(c^allA)|(d^allA))break;bytes+=32;length-=32;}while(length>=8){uint64_t word;memcpy(&word,bytes,8);if(word!=allA)break;bytes+=8;length-=8;}while(length){uint8_t byte=*bytes++;if(byte!='A')return byte=='='&&(length==1||(length==2&&*bytes=='='));length--;}return YES;
 }
 typedef struct {void *terminal;BOOL visible;} TDecodeContext;
 static inline TTerminalView *TDecodeTerminal(void *context){return (__bridge TTerminalView *)((TDecodeContext *)context)->terminal;}
@@ -1048,7 +1064,7 @@ static void TTerminalCSI(void *context,uint8_t finalByte,uint8_t prefix,uint8_t 
 static void TTerminalString(void *context,const uint8_t *bytes,size_t length){
     if(!length)return;
     uint8_t first=bytes[0];
-    if(first=='G'){((TDecodeContext *)context)->visible=YES;[TDecodeTerminal(context) consumeKittyGraphicBytes:bytes length:length];return;}
+    if(first=='G'){[TDecodeTerminal(context) consumeKittyGraphicBytes:bytes length:length];return;}
     BOOL recognized=first=='G'||first=='q'||first=='0'||first=='2'||first=='4'||first=='7'||first=='8'||first=='9'||first=='1'||first=='5'||(length>=3&&bytes[0]=='b'&&bytes[1]=='s'&&bytes[2]=='u')||(length>=3&&bytes[0]=='e'&&bytes[1]=='s'&&bytes[2]=='u');
     if(!recognized)return;
     ((TDecodeContext *)context)->visible=YES;
@@ -1090,6 +1106,9 @@ static BOOL TEventMatchesShortcut(NSEvent *event,NSString *spec) {return spec.le
     NSMutableData *_diagnosticInput;
     NSMutableArray<NSData *> *_pendingChunks;
     NSUInteger _pendingBytes, _pendingHead, _nextReadSize;
+    BOOL _profileIO;
+    uint64_t _profileBytes,_profileReads,_profileChunks,_profileQueueHigh;
+    double _profileLockSeconds,_profileDecodeSeconds;
     BOOL _drainScheduled;
     BOOL _displayScheduled;
     NSUInteger _refreshTicket;
@@ -1601,6 +1620,7 @@ static BOOL TEventMatchesShortcut(NSEvent *event,NSString *spec) {return spec.le
         _exit(127);
     }
     fcntl(_master, F_SETFL, O_NONBLOCK);
+    _profileIO=getenv("TERMATICA_PROFILE")!=NULL;
     _pendingHead=_pendingBytes=_nextReadSize=0;
     _pendingChunks=[NSMutableArray array];
     TLog(@"PTY child forked");
@@ -1615,25 +1635,34 @@ static BOOL TEventMatchesShortcut(NSEvent *event,NSString *spec) {return spec.le
             int master=-1;@synchronized(self->_ioLock){if(self->_readSource!=source)return;master=self->_master;}
             // Bound time under the parser lock and avoid megabyte allocations for keystrokes.
             NSUInteger available=MAX(dispatch_source_get_data(source),self->_nextReadSize);
-            NSUInteger capacity=available<=16384?16384:(available<=65536?65536:262144);
+            NSUInteger capacity=available<=16384?16384:65536;
             uint8_t *buffer=malloc(capacity);
             if(!buffer)return;
-            NSUInteger length=0;BOOL reachedEOF=NO;int readError=0;
+            NSUInteger length=0,retries=0,reads=0;BOOL reachedEOF=NO;int readError=0;
             while(length<capacity){
+                reads++;
                 ssize_t n=read(master,buffer+length,capacity-length);
-                if(n>0){length+=(NSUInteger)n;continue;}
+                if(n>0){length+=(NSUInteger)n;retries=0;continue;}
                 if(n<0&&errno==EINTR)continue;
+                // Bridge short writer scheduling gaps only during bulk output.
+                // One handler yields after 64 KiB, or 24 empty reads in a row.
+                if(n<0&&errno==EAGAIN&&length>=1024&&retries++<24)continue;
                 if(n==0)reachedEOF=YES;
                 else if(errno!=EAGAIN&&errno!=EWOULDBLOCK)readError=errno;
                 break;
             }
-            self->_nextReadSize=length==capacity?MIN(capacity*4,262144):0;
+            self->_nextReadSize=length==capacity?65536:0;
             if (length > 0) {
                 NSData *chunk;
                 if(length<capacity/2){chunk=[NSData dataWithBytes:buffer length:length];free(buffer);}
                 else chunk=[NSData dataWithBytesNoCopy:buffer length:length freeWhenDone:YES];
                 buffer=NULL;
-                BOOL schedule=NO;@synchronized(self->_ioLock){if(self->_readSource!=source)return;[self->_pendingChunks addObject:chunk];self->_pendingBytes+=length;if((self->_pendingBytes>=4194304||self->_pendingChunks.count-self->_pendingHead>=1024)&&!self->_readPaused){self->_readPaused=YES;dispatch_suspend(source);if(!self->_backpressureReported){self->_backpressureReported=YES;TLog(@"PTY backpressure active at %lu queued bytes",(unsigned long)self->_pendingBytes);}}if(!self->_drainScheduled){self->_drainScheduled=YES;schedule=YES;}}
+                BOOL schedule=NO;@synchronized(self->_ioLock){if(self->_readSource!=source)return;[self->_pendingChunks addObject:chunk];self->_pendingBytes+=length;
+                if(self->_profileIO){
+                    self->_profileBytes+=length;self->_profileReads+=reads;self->_profileChunks++;
+                    self->_profileQueueHigh=MAX(self->_profileQueueHigh,self->_pendingBytes);
+                }
+                if((self->_pendingBytes>=4194304||self->_pendingChunks.count-self->_pendingHead>=1024)&&!self->_readPaused){self->_readPaused=YES;dispatch_suspend(source);if(!self->_backpressureReported){self->_backpressureReported=YES;TLog(@"PTY backpressure active at %lu queued bytes",(unsigned long)self->_pendingBytes);}}if(!self->_drainScheduled){self->_drainScheduled=YES;schedule=YES;}}
                 if(schedule)dispatch_async(self->_parseQueue,^{[self drainPendingData];});
                 if(reachedEOF||readError){if(readError)TLog(@"pty read failed after buffered output: %s",strerror(readError));[self stopShellTerminating:NO];}
             } else if(reachedEOF){TLog(@"shell pty reached EOF");[self stopShellTerminating:NO];}
@@ -1641,12 +1670,13 @@ static BOOL TEventMatchesShortcut(NSEvent *event,NSString *spec) {return spec.le
             free(buffer);
         }
     });
-    dispatch_source_set_cancel_handler(source, ^{});
+    int ownedMaster=_master;
+    dispatch_source_set_cancel_handler(source, ^{close(ownedMaster);});
     if(_presentationReady){_readSourceStarted=YES;dispatch_resume(source);}
     _hiddenPathDesired=[self.config isPluginEnabled:@"hidden-path"];_hiddenPathApplied=_hiddenPathDesired?1:0;
     return YES;
 }
-- (void)stopShellTerminating:(BOOL)terminate {[self disableSecureKeyboardInput];dispatch_source_t source=nil;int master=-1;pid_t child=-1;@synchronized(_ioLock){source=_readSource;_readSource=nil;if(source&&!_readSourceStarted){_readSourceStarted=YES;dispatch_resume(source);}else if(source&&_readPaused){_readPaused=NO;dispatch_resume(source);}if(terminate){[_pendingChunks removeAllObjects];_pendingHead=0;_pendingBytes=0;_drainScheduled=NO;_backpressureReported=NO;}master=_master;_master=-1;child=_pid;_pid=-1;}if(source)dispatch_source_cancel(source);if(master>=0)close(master);if(child>0){if(terminate)kill(child,SIGHUP);dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{int status=0;while(waitpid(child,&status,0)<0&&errno==EINTR){}});}}
+- (void)stopShellTerminating:(BOOL)terminate {[self disableSecureKeyboardInput];dispatch_source_t source=nil;int master=-1;pid_t child=-1;@synchronized(_ioLock){source=_readSource;_readSource=nil;if(source&&!_readSourceStarted){_readSourceStarted=YES;dispatch_resume(source);}else if(source&&_readPaused){_readPaused=NO;dispatch_resume(source);}if(terminate){[_pendingChunks removeAllObjects];_pendingHead=0;_pendingBytes=0;_drainScheduled=NO;_backpressureReported=NO;}master=_master;_master=-1;child=_pid;_pid=-1;}if(source)dispatch_source_cancel(source);else if(master>=0)close(master);if(child>0){if(terminate)kill(child,SIGHUP);dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{int status=0;while(waitpid(child,&status,0)<0&&errno==EINTR){}});}}
 - (void)drainPendingData {
     for(;;)@autoreleasepool{
         NSData *chunk=nil;dispatch_source_t resumeSource=nil;
@@ -1664,7 +1694,13 @@ static BOOL TEventMatchesShortcut(NSEvent *event,NSString *spec) {return spec.le
             if(!chunk)_drainScheduled=NO;
         }
         if(resumeSource)dispatch_resume(resumeSource);
-        if(!chunk)return;
+        if(!chunk){
+            if(_profileIO)@synchronized(_ioLock){
+                fprintf(stderr,"profile bytes=%llu reads=%llu chunks=%llu peak_queue=%llu lock_ms=%.3f decode_ms=%.3f\n",
+                        _profileBytes,_profileReads,_profileChunks,_profileQueueHigh,_profileLockSeconds*1000,_profileDecodeSeconds*1000);
+            }
+            return;
+        }
         if(chunk.length)[self consumeData:chunk];
     }
 }
@@ -1698,7 +1734,9 @@ static BOOL TEventMatchesShortcut(NSEvent *event,NSString *spec) {return spec.le
     [self consumeBytes:data.bytes length:data.length];
 }
 - (void)consumeBytes:(const uint8_t *)bytes length:(NSUInteger)length {
+    double waiting=_profileIO?CACurrentMediaTime():0;
     @synchronized(self) {
+    double started=_profileIO?CACurrentMediaTime():0;
     static BOOL reportedFirstShellOutput = NO;
     if (!reportedFirstShellOutput) {
         reportedFirstShellOutput = YES;
@@ -1707,6 +1745,10 @@ static BOOL TEventMatchesShortcut(NSEvent *event,NSString *spec) {return spec.le
     BOOL followOutput=_historyOffset==0;NSUInteger historyGeneration=_historyGeneration,oldCursorX=_cursorX,oldCursorY=_cursorY;TDecodeContext decodeContext={.terminal=(__bridge void *)self};
     TDecoderSink sink={.context=&decodeContext,.ascii=TTerminalASCII,.codepoint=TTerminalCodepoint,.codepoints=TTerminalCodepoints,.control=TTerminalControl,.escape=TTerminalEscape,.csi=TTerminalCSI,.string=TTerminalString};
     TDecoderConsume(&_decoder,bytes,length,&sink);
+    if(_profileIO){
+        _profileLockSeconds+=started-waiting;
+        _profileDecodeSeconds+=CACurrentMediaTime()-started;
+    }
     if(followOutput)_historyOffset=0;
     else _historyOffset=MIN((NSInteger)_historyCount,_historyOffset+(NSInteger)(_historyGeneration-historyGeneration));
     if(!decodeContext.visible)return;
@@ -1939,7 +1981,9 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
                 }else [self lineFeed];
             }else _cursorX=_cols-width;
         }
-        TCell *row=[self cellsForRow:_cursorY];uint8_t previousFlags=row[_cursorX].flags;[self clearWideCellAtX:_cursorX row:row];
+        TCell *row=[self cellsForRow:_cursorY];uint8_t previousFlags=row[_cursorX].flags;
+        if(previousFlags&(TWide|TContinuation))[self clearWideCellAtX:_cursorX row:row];
+        if(width==2&&(row[_cursorX+1].flags&TWide))[self clearWideCellAtX:_cursorX+1 row:row];
         row[_cursorX]=(TCell){.ch=cp,.fg=_currentFG,.bg=_currentBG,.flags=_currentFlags|(width==2?TWide:0)};
         if(_underlineStyles&&(_currentUnderlineStyle||(previousFlags&TUnderline)))_underlineStyles[[self physicalRowForRow:_cursorY]*_cols+_cursorX]=_currentUnderlineStyle;
         if(tracksLinks){NSNumber *key=[self linkKeyForX:_cursorX y:_cursorY];if(_currentLink.length)_linksByCell[key]=_currentLink;else[_linksByCell removeObjectForKey:key];}
@@ -2553,12 +2597,37 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
     if(action=='q'||action=='d'){
         NSString *imageID=nil;if(TKittyByteParameter(bytes,separator,'i',&rawValue,&rawLength)&&rawLength)imageID=[[NSString alloc]initWithBytes:rawValue length:rawLength encoding:NSASCIIStringEncoding];
         if(action=='q'){[self queryImageWithID:imageID];return;}
-        [self deleteImageWithID:imageID];return;
+        [self deleteImageWithID:imageID];[self markAllDamage];[self refreshTextView];return;
     }
-    if(!_kittyGraphicHeader.length){_kittyGraphicHeader=[[NSString alloc]initWithBytes:bytes+1 length:separator-1 encoding:NSASCIIStringEncoding]?:@"";NSUInteger format=TKittyByteInteger(bytes,separator,'f'),width=TKittyByteInteger(bytes,separator,'s'),height=TKittyByteInteger(bytes,separator,'v');if(!format)format=32;_kittyEncodedAllZero=format==32;_kittyEncodedZeroPrefixLength=0;if(format==32&&width&&height&&width<=8192&&height<=8192){NSUInteger rawBytes=width*height*4,encodedCapacity=((rawBytes+2)/3)*4;if(encodedCapacity<=100663296)_kittyEncodedGraphic=[NSMutableData dataWithCapacity:encodedCapacity];}}
-    NSUInteger payloadStart=separator+1;if(payloadStart<length){NSUInteger payloadLength=length-payloadStart,totalLength=_kittyEncodedGraphic.length+_kittyEncodedZeroPrefixLength;if(totalLength>100663296-payloadLength){[_kittyEncodedGraphic setLength:0];_kittyGraphicHeader=nil;_kittyEncodedAllZero=NO;_kittyEncodedZeroPrefixLength=0;return;}if(_kittyEncodedAllZero&&TKittyBase64IsZero(bytes+payloadStart,payloadLength))_kittyEncodedZeroPrefixLength+=payloadLength;else{if(_kittyEncodedAllZero){_kittyEncodedAllZero=NO;if(_kittyEncodedZeroPrefixLength){[_kittyEncodedGraphic setLength:_kittyEncodedZeroPrefixLength];memset(_kittyEncodedGraphic.mutableBytes,'A',_kittyEncodedZeroPrefixLength);_kittyEncodedZeroPrefixLength=0;}}[_kittyEncodedGraphic appendBytes:bytes+payloadStart length:payloadLength];}}
+    if(!_kittyGraphicHeader.length){
+        _kittyGraphicHeader=[[NSString alloc]initWithBytes:bytes+1 length:separator-1 encoding:NSASCIIStringEncoding]?:@"";
+        NSUInteger format=TKittyByteInteger(bytes,separator,'f');
+        _kittyEncodedAllZero=!format||format==32;
+        _kittyEncodedZeroPrefixLength=0;
+    }
+    NSUInteger payloadStart=separator+1;
+    if(payloadStart<length){
+        NSUInteger size=length-payloadStart,total=_kittyEncodedGraphic.length+_kittyEncodedZeroPrefixLength;
+        if(size>100663296-total){
+            _kittyEncodedGraphic=[NSMutableData data];_kittyGraphicHeader=nil;
+            _kittyEncodedAllZero=NO;_kittyEncodedZeroPrefixLength=0;return;
+        }
+        const uint8_t *payload=bytes+payloadStart;
+        // Defer allocation until nonzero pixels arrive. Only final padding can be elided.
+        if(_kittyEncodedAllZero&&(!more||payload[size-1]!='=')&&TKittyBase64IsZero(payload,size)){
+            _kittyEncodedZeroPrefixLength+=size;
+        }else{
+            _kittyEncodedAllZero=NO;
+            if(_kittyEncodedZeroPrefixLength){
+                [_kittyEncodedGraphic setLength:_kittyEncodedZeroPrefixLength];
+                memset(_kittyEncodedGraphic.mutableBytes,'A',_kittyEncodedZeroPrefixLength);
+                _kittyEncodedZeroPrefixLength=0;
+            }
+            [_kittyEncodedGraphic appendBytes:payload length:size];
+        }
+    }
     if(more)return;
-    NSData *encoded=_kittyEncodedGraphic;_kittyEncodedGraphic=[NSMutableData data];NSString *firstHeader=_kittyGraphicHeader?:@"";_kittyGraphicHeader=nil;BOOL allZero=_kittyEncodedAllZero;_kittyEncodedAllZero=NO;_kittyEncodedZeroPrefixLength=0;
+    NSData *encoded=_kittyEncodedGraphic;_kittyEncodedGraphic=[NSMutableData data];NSString *firstHeader=_kittyGraphicHeader?:@"";_kittyGraphicHeader=nil;BOOL allZero=_kittyEncodedAllZero&&_kittyEncodedZeroPrefixLength>0;_kittyEncodedAllZero=NO;_kittyEncodedZeroPrefixLength=0;
     NSMutableDictionary *firstParams=[NSMutableDictionary dictionary];
     for(NSString *pair in [firstHeader componentsSeparatedByString:@","]){NSRange eq=[pair rangeOfString:@"="];if(eq.location!=NSNotFound)firstParams[[pair substringToIndex:eq.location]]=[pair substringFromIndex:eq.location+1];}
     NSString *requestedAction=firstParams[@"a"]?:@"t",*requestedID=firstParams[@"i"];
@@ -2574,7 +2643,7 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
         __strong typeof(weakSelf) imageSelf=weakSelf;if(!imageSelf)return;
         NSUInteger format=(NSUInteger)[firstParams[@"f"] integerValue],width=(NSUInteger)[firstParams[@"s"] integerValue],height=(NSUInteger)[firstParams[@"v"] integerValue];if(!format)format=32;
         CGImageRef image=NULL;
-        BOOL transparent=format==32&&width&&height&&width<=8192&&height<=8192&&TKittyBase64IsZero(encoded.bytes,encoded.length);
+        BOOL transparent=encoded.length&&format==32&&width&&height&&width<=8192&&height<=8192&&TKittyBase64IsZero(encoded.bytes,encoded.length);
         if(transparent){
             if(maximumWidth&&maximumHeight&&(width>maximumWidth||height>maximumHeight)){CGFloat scale=MIN((CGFloat)maximumWidth/width,(CGFloat)maximumHeight/height);width=MAX(1,(NSUInteger)(width*scale));height=MAX(1,(NSUInteger)(height*scale));}
             NSString *sizeKey=[NSString stringWithFormat:@"%lux%lu",(unsigned long)width,(unsigned long)height];id cached=imageSelf->_transparentKittyImages[sizeKey];if(cached)image=CGImageRetain((__bridge CGImageRef)cached);else{CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();CGContextRef context=space?CGBitmapContextCreate(NULL,width,height,8,width*4,space,(CGBitmapInfo)kCGImageAlphaPremultipliedLast):NULL;if(space)CGColorSpaceRelease(space);if(context){CGContextClearRect(context,CGRectMake(0,0,width,height));image=CGBitmapContextCreateImage(context);CGContextRelease(context);if(image){if(imageSelf->_transparentKittyImages.count>=16)[imageSelf->_transparentKittyImages removeAllObjects];imageSelf->_transparentKittyImages[sizeKey]=CFBridgingRelease(CGImageRetain(image));}}}
@@ -3129,13 +3198,18 @@ static NSRect TRemapWindowFrameToScreen(NSRect frame,NSRect previousVisible,NSRe
 static double TMedianDoubles(double *values,NSUInteger count){if(!count)return 0;for(NSUInteger i=1;i<count;i++){double value=values[i];NSUInteger j=i;while(j&&values[j-1]>value){values[j]=values[j-1];j--;}values[j]=value;}return count&1?values[count/2]:(values[count/2-1]+values[count/2])/2;}
 static double TAppFootprintMiB(void){struct rusage_info_v4 usage={0};return proc_pid_rusage(getpid(),RUSAGE_INFO_V4,(rusage_info_t *)&usage)==0?(double)usage.ri_phys_footprint/1048576.0:0;}
 static NSData *TBenchmarkPattern(NSString *pattern,NSUInteger bytes){NSData *unit=[pattern dataUsingEncoding:NSUTF8StringEncoding];NSMutableData *data=[NSMutableData dataWithCapacity:bytes];while(data.length+unit.length<=bytes)[data appendData:unit];if(data.length<bytes)[data appendBytes:unit.bytes length:bytes-data.length];return data;}
-static double TInAppThroughput(TConfig *config,NSData *data) {
+static double TInAppThroughput(TConfig *config,NSData *data,NSUInteger panes,NSUInteger chunk) {
     double runs[3];
     for(int i=0;i<3;i++)@autoreleasepool{
-        TTerminalView *terminal=[[TTerminalView alloc]initWithFrame:NSMakeRect(0,0,720,440) config:config];
+        TTerminalView *views[4]={nil};
+        for(NSUInteger pane=0;pane<panes;pane++)
+            views[pane]=[[TTerminalView alloc]initWithFrame:NSMakeRect(0,0,720,440) config:config];
         CFTimeInterval start=CACurrentMediaTime();
-        [terminal consumeData:data];
-        runs[i]=data.length/1048576.0/MAX(0.000001,CACurrentMediaTime()-start);
+        for(NSUInteger offset=0;offset<data.length;offset+=chunk)@autoreleasepool{
+            for(NSUInteger pane=0;pane<panes;pane++)
+                [views[pane] consumeBytes:(const uint8_t *)data.bytes+offset length:MIN(chunk,data.length-offset)];
+        }
+        runs[i]=panes*data.length/1048576.0/MAX(0.000001,CACurrentMediaTime()-start);
     }
     return TMedianDoubles(runs,3);
 }
@@ -3159,7 +3233,7 @@ static int TBenchmarkWidth(void) {
     return ioctl(STDOUT_FILENO,TIOCGWINSZ,&size)==0&&size.ws_col?size.ws_col:80;
 }
 
-static int TRunLocalBenchmark(TConfig *config) {
+static int TRunLocalBenchmark(TConfig *config,NSString *mode) {
     // AppKit needs an application object for offscreen text and image drawing.
     // No live terminal, window, shell or benchmark server is involved.
     [NSApplication sharedApplication];
@@ -3185,10 +3259,23 @@ static int TRunLocalBenchmark(TConfig *config) {
         @"\033[38;5;45mA\033[48;5;234mB\033[1mC\033[4mD\033[0m",
         @"\033[38;2;89;194;255mcyan\033[0m \033[1mbold\033[0m \033[4:3munderline\033[0m \033[2Kbenchmark\r\n",
         @"\033[2;20rbenchmark scrolling row 0123456789 abcdefghijklmnopqrstuvwxyz\r\n"];
+    BOOL stress=[mode isEqual:@"stress"];
+    NSUInteger panes=stress||[mode isEqual:@"multitasking"]?4:1;
+    NSUInteger size=stress?4*1048576:1048576;
+    NSUInteger chunk=[mode isEqual:@"streaming"]?32:(panes>1?4096:size);
+    if(![mode isEqual:@"local"]){
+        labels[0]="Markdown";labels[1]="Code review";labels[2]="Diff";labels[3]="Tool log";labels[4]="Progress";
+        patterns=@[@"## Next steps\r\n- Run the parser tests and inspect **all** failures.\r\n",
+                   @"Review λ → 漢字 👩‍💻  if (offset < length) { parse(input); }\r\n",
+                   @"\033[31m- return 0;\033[0m\r\n\033[32m+ return count;\033[0m\r\n",
+                   @"\033[1mtest\033[0m {\"command\":\"make check\",\"exit\":0}\r\n",
+                   @"\r\033[2KBuilding [======    ] 60%\r\033[2K\033[32mDone\033[0m\r\n"];
+        printf("%s / %lu model%s\n%lu bytes per write\n",mode.UTF8String,(unsigned long)panes,panes==1?"":"s",(unsigned long)chunk);
+    }
     double rates[5];
     for(int i=0;i<5;i++)@autoreleasepool{
         progress(i,labels[i]);
-        rates[i]=TInAppThroughput(config,TBenchmarkPattern(patterns[i],1024*1024));
+        rates[i]=TInAppThroughput(config,TBenchmarkPattern(patterns[i],size),panes,chunk);
     }
     progress(5,"Text paint");
     TTerminalView *render=[[TTerminalView alloc]initWithFrame:NSMakeRect(0,0,720,440) config:config];
@@ -3237,7 +3324,7 @@ static int TRunLocalBenchmark(TConfig *config) {
         if(wide)printf("%9.1f",[frame[@"fps"] doubleValue]);
         puts("");
     }
-    puts("\n3 x 1 MiB  /  20 paints");
+    printf("\n3 x %lu MiB  /  20 paints\n",(unsigned long)(panes*size/1048576));
     if(wide)puts("* Offscreen AppKit, excludes display time.");
     else puts("Offscreen AppKit");
     printf("Benchmark process  %.1f MiB\n",TAppFootprintMiB());
@@ -4013,7 +4100,7 @@ static void TMetricString(void *context,const uint8_t *bytes,size_t length){TDec
 static TDecoderSink TMetricSink(TDecoderMetrics *metrics){return (TDecoderSink){.context=metrics,.ascii=TMetricASCII,.codepoint=TMetricCodepoint,.control=TMetricControl,.escape=TMetricEscape,.csi=TMetricCSI,.string=TMetricString};}
 
 static int TRunDecoderSelfTest(void) {
-    NSMutableData *fixture=[[@"plain λ漢字🙂 e\u0301\r\n\033[38;2;89;194;255mcolor\033[0m\033]0;title\a\033Pbsu\033\\" dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];const uint8_t invalid[]={0xF0,0x28,0x8C,0x28};[fixture appendBytes:invalid length:sizeof(invalid)];
+    NSMutableData *fixture=[[@"01234567890123456789012345678901234567890\033]6;ignored\033\\visible\033]0;title\a\033_Ga=q;AA\aok\033_Ga=q;AB\033\\plain λ漢字🙂 e\u0301\r\n\033[38;2;89;194;255mcolor\033[0m\033]0;title\a\033Pbsu\033\\" dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];const uint8_t invalid[]={0xF0,0x28,0x8C,0x28};[fixture appendBytes:invalid length:sizeof(invalid)];
     TDecoderMetrics expected={.hash=1469598103934665603ULL};TDecoderState decoder;TDecoderInit(&decoder);TDecoderSink sink=TMetricSink(&expected);TDecoderConsume(&decoder,fixture.bytes,fixture.length,&sink);TDecoderDestroy(&decoder);
     for(NSUInteger chunkSize=1;chunkSize<=31;chunkSize++){
         TDecoderMetrics actual={.hash=1469598103934665603ULL};TDecoderInit(&decoder);sink=TMetricSink(&actual);

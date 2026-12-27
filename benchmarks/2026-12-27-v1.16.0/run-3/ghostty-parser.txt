@@ -1,0 +1,10 @@
+These results measure the time it takes the terminal to fully parse all the data sent to it.
+Note that rendering is suppressed (if the terminal supports the synchronized output escape code) to better benchmark parser performance. Use the --render flag to enable rendering.
+
+Results:
+  Only ASCII chars                     : 79.56ms    @ 75.4    MB/s
+  Unicode chars                        : 40.15ms    @ 135.2   MB/s
+  Unique multi-codepoint Unicode cells : 75.62ms    @ 69.4    MB/s
+  CSI codes with few chars             : 58.09ms    @ 51.6    MB/s
+  Long escape codes                    : 243.98ms   @ 96.4    MB/s
+  Images                               : 216.49ms   @ 73.9    MB/s

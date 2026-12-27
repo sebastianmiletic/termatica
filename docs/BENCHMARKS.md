@@ -31,7 +31,36 @@ timestamps and logs. Use `TERMATICA_BENCHMARK_REPETITIONS=3 termatica bench all`
 to repeat each workload three times. Comparison rates use the driver's MB/s
 units. These differ from the local test's MiB/s and workloads.
 
-[1.15.1 comparison, individual results and logs](../benchmarks/2026-12-27-v1.15.1)
+### More benchmark modes
+
+| Command | Measurement |
+|---|---|
+| `t b ai` | Synthetic Markdown, code review, diffs, tool logs and progress output |
+| `t b streaming` | The same workloads in 32-byte chunks |
+| `t b multitasking` | Four terminal models fed in turn with 4 KiB chunks |
+| `t b stress` | Four models with 4 MiB per model per sample |
+| `t b full` | Five fresh comparisons, rotating the launch order each round |
+| `t b history` | Up to 20 recent complete six-terminal comparisons |
+| `t b compare` | Termatica’s per-workload changes between the latest two complete comparisons |
+| `t b export json` | Latest complete matrix in MB/s, also available as `csv` or `md` |
+
+Local throughput counts all bytes across the models. The models run in one
+process and use synthetic fixtures. The paint test still uses one view.
+Streaming feeds the parser continuously without network delays. Use the
+results to compare configurations with the same mode and machine.
+
+`full` defaults to three repetitions. Each round starts the next terminal
+in the list first. The report commands skip partial and saved comparisons.
+Check font and app versions in each manifest before drawing conclusions.
+The default result directory is `$HOME/Library/Caches/Termatica/Benchmarks`.
+Set `TERMATICA_BENCHMARK_OUTPUT_ROOT` to keep a separate series.
+
+Set `TERMATICA_PROFILE=1` when launching the app executable to log
+cumulative PTY bytes, read attempts in delivered batches, batch count,
+peak queued bytes, parser lock wait and decode time to stderr at queue
+drain. Profiling adds overhead. Leave it unset for comparisons.
+
+[1.16.0 results and reproducibility checks](../benchmarks/2026-12-27-v1.16.0) · [1.15.1 comparison, individual results and logs](../benchmarks/2026-12-27-v1.15.1)
 
 ## Termatica 1.12.0 fresh six-terminal result
 
