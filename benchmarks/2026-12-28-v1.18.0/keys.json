@@ -1,0 +1,118 @@
+[
+  {
+    "name": "baseline",
+    "round": 1,
+    "p50_ms": 0.26133336359634995,
+    "renderer": "appkit",
+    "samples": 60,
+    "endpoint": "end of drawRect",
+    "p99_ms": 20.595249952748418,
+    "p95_ms": 0.6238750065676868
+  },
+  {
+    "name": "termatica",
+    "round": 1,
+    "p50_ms": 0.26462500682100654,
+    "renderer": "appkit",
+    "samples": 60,
+    "endpoint": "end of drawRect",
+    "p99_ms": 20.12449997710064,
+    "p95_ms": 0.6494999979622662
+  },
+  {
+    "name": "termatica",
+    "round": 2,
+    "p50_ms": 0.2632500254549086,
+    "renderer": "appkit",
+    "samples": 60,
+    "endpoint": "end of drawRect",
+    "p99_ms": 18.44279171200469,
+    "p95_ms": 0.7010833360254765
+  },
+  {
+    "name": "baseline",
+    "round": 2,
+    "p50_ms": 0.5802916712127626,
+    "renderer": "appkit",
+    "samples": 60,
+    "endpoint": "end of drawRect",
+    "p99_ms": 31.10641671810299,
+    "p95_ms": 1.1605833424255252
+  },
+  {
+    "name": "baseline",
+    "round": 3,
+    "p50_ms": 0.5216249846853316,
+    "renderer": "appkit",
+    "samples": 60,
+    "endpoint": "end of drawRect",
+    "p99_ms": 44.00262498529628,
+    "p95_ms": 0.9455416584387422
+  },
+  {
+    "name": "termatica",
+    "round": 3,
+    "p50_ms": 0.42191671673208475,
+    "renderer": "appkit",
+    "samples": 60,
+    "endpoint": "end of drawRect",
+    "p99_ms": 37.193166674114764,
+    "p95_ms": 1.1630416265688837
+  },
+  {
+    "name": "baseline",
+    "round": 1,
+    "p50_ms": 38.853749982081354,
+    "renderer": "metal",
+    "samples": 60,
+    "endpoint": "CAMetalDrawable.presentedTime",
+    "p99_ms": 88.50749995326623,
+    "p95_ms": 56.786749977618456
+  },
+  {
+    "name": "termatica",
+    "round": 1,
+    "p50_ms": 38.74129167525098,
+    "renderer": "metal",
+    "samples": 60,
+    "endpoint": "CAMetalDrawable.presentedTime",
+    "p99_ms": 56.995958322659135,
+    "p95_ms": 52.681333327200264
+  },
+  {
+    "name": "termatica",
+    "round": 2,
+    "p50_ms": 37.886041624005884,
+    "renderer": "metal",
+    "samples": 60,
+    "endpoint": "CAMetalDrawable.presentedTime",
+    "p99_ms": 57.65383329708129,
+    "p95_ms": 55.7846250012517
+  },
+  {
+    "name": "baseline",
+    "round": 2,
+    "p50_ms": 37.87879168521613,
+    "renderer": "metal",
+    "samples": 60,
+    "endpoint": "CAMetalDrawable.presentedTime",
+    "p99_ms": 57.03887500567362,
+    "p95_ms": 54.03987504541874
+  },
+  {
+    "name": "baseline",
+    "round": 3,
+    "renderer": "metal",
+    "error": "No matching metal presentation at 4"
+  },
+  {
+    "name": "termatica",
+    "round": 3,
+    "p50_ms": 37.507833330892026,
+    "renderer": "metal",
+    "samples": 60,
+    "endpoint": "CAMetalDrawable.presentedTime",
+    "p99_ms": 57.19095835229382,
+    "p95_ms": 40.59195832815021
+  }
+]

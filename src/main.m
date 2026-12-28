@@ -1137,11 +1137,13 @@ static int TLaunchingMaster=-1;
 static pid_t TLaunchingChild=-1;
 
 // Trailing default blanks are implicit. Single-color rows keep one 32-bit
-// scalar/flags word per occupied cell. Mixed-color rows retain full cells.
+// scalar/flags word per occupied cell. Sparse color changes follow those
+// words at a fixed offset that stays valid when a resize truncates count.
+typedef struct { uint32_t start,fg,bg; } THistoryColor;
 typedef struct {
     void *storage;
     uint32_t count,capacity,fg,bg;
-    bool uniform;
+    uint32_t packedWidth,changes;
 } THistoryRow;
 
 static void TFreeHistory(THistoryRow *rows,NSUInteger capacity){
@@ -1425,6 +1427,36 @@ static void TFreeHistory(THistoryRow *rows,NSUInteger capacity){
     [self refreshTextView];
 }
 - (BOOL)usesMetalRenderer {return _metalBackend!=nil;}
+// The live viewport has no history indicator. Repeated log lines can
+// advance the history ring without changing any visible cell.
+static BOOL TLiveDamage(TRenderSnapshot *a,TRenderSnapshot *b,NSRange *columns){
+    if(!a.isValid||!b.isValid||b.fullDamage||a.historyOffset||b.historyOffset||
+       a.images.count||b.images.count||a.cursorVisible!=b.cursorVisible||
+       a.cursorX!=b.cursorX||a.cursorY!=b.cursorY||a.style!=b.style)return NO;
+    TRenderMetrics m=a.metrics,n=b.metrics;
+    if(memcmp(&m,&n,sizeof(m))||![a.underlineStyles isEqual:b.underlineStyles]||
+       ![a.selectionMask isEqual:b.selectionMask]||![a.searchMask isEqual:b.searchMask]||
+       ![a.linkMask isEqual:b.linkMask]||![a.links isEqual:b.links]||
+       ![a.graphemes isEqual:b.graphemes])return NO;
+    NSUInteger lo=m.columns,hi=0;
+    BOOL colorize=[b.style[@"colorize"] boolValue];
+    for(NSUInteger y=0;y<m.rows;y++){
+        const TCell *left=[a cellsForRow:y],*right=[b cellsForRow:y];
+        if(left==right||!memcmp(left,right,m.columns*sizeof(TCell)))continue;
+        if(!columns)return NO;
+        // Bound horizontal invalidation only for simple, unshaped text.
+        // A token boundary can change colors all the way to the right.
+        for(NSUInteger x=0;x<m.columns;x++){
+            TCell l=left[x],r=right[x];
+            if(l.flags||r.flags||l.ch>126||r.ch>126)return NO;
+            if(l.ch==r.ch&&l.fg==r.fg&&l.bg==r.bg)continue;
+            if(colorize&&((l.ch<=32)!=(r.ch<=32)))return NO;
+            lo=MIN(lo,x);hi=MAX(hi,x+1);
+        }
+    }
+    if(columns)*columns=hi?NSMakeRange(lo,hi-lo):NSMakeRange(0,0);
+    return YES;
+}
 - (void)setNeedsDisplay:(BOOL)flag {
     if(flag&&_renderBackend){
         @synchronized(self){[self markAllDamage];}
@@ -1470,7 +1502,19 @@ static void TFreeHistory(THistoryRow *rows,NSUInteger capacity){
         _metalFailed=YES;_metalFailureCount++;_lastMetalFailureStage=@"initialization";_lastMetalFailureAt=CFAbsoluteTimeGetCurrent();TLog(@"Metal renderer unavailable: %@",error.localizedDescription?:@"unknown error");
     }
     __weak typeof(self) weakSelf=self;
-    TAppKitRenderBackend *appkit=[[TAppKitRenderBackend alloc]initWithPresentHandler:^(TRenderSnapshot *snapshot){__strong typeof(weakSelf) self=weakSelf;if(!self)return;TRenderSnapshot *previous=self->_displaySnapshot;BOOL cursorTransition=!previous||previous.cursorVisible!=snapshot.cursorVisible||previous.cursorX!=snapshot.cursorX||previous.cursorY!=snapshot.cursorY||![previous.style[@"cursorStyle"] isEqual:snapshot.style[@"cursorStyle"]];NSRange rows=snapshot.fullDamage?NSMakeRange(0,snapshot.metrics.rows):snapshot.damagedRows;CGFloat top=[snapshot.style[@"top"] doubleValue];NSRect damage=rows.length?NSMakeRect(0,top+rows.location*snapshot.metrics.cellHeight,self.bounds.size.width,rows.length*snapshot.metrics.cellHeight):NSZeroRect;if(previous.cursorVisible)damage=NSUnionRect(damage,NSInsetRect(TCursorRect(previous),-1,-1));if(snapshot.cursorVisible)damage=NSUnionRect(damage,NSInsetRect(TCursorRect(snapshot),-1,-1));self->_displaySnapshot=snapshot;if(cursorTransition)self->_appKitCursorTransitionCount++;[self updateIntelCursorOverlayForSnapshot:snapshot];if(NSIsEmptyRect(damage))damage=self.bounds;[self setNeedsDisplayInRect:NSIntersectionRect(damage,self.bounds)];}];
+    TAppKitRenderBackend *appkit=[[TAppKitRenderBackend alloc]initWithPresentHandler:^(TRenderSnapshot *snapshot){__strong typeof(weakSelf) self=weakSelf;if(!self)return;TRenderSnapshot *previous=self->_displaySnapshot;BOOL cursorTransition=!previous||previous.cursorVisible!=snapshot.cursorVisible||previous.cursorX!=snapshot.cursorX||previous.cursorY!=snapshot.cursorY||![previous.style[@"cursorStyle"] isEqual:snapshot.style[@"cursorStyle"]];NSRange rows=snapshot.fullDamage?NSMakeRange(0,snapshot.metrics.rows):snapshot.damagedRows;CGFloat top=[snapshot.style[@"top"] doubleValue];NSRect damage=rows.length?NSMakeRect(0,top+rows.location*snapshot.metrics.cellHeight,self.bounds.size.width,rows.length*snapshot.metrics.cellHeight):NSZeroRect;
+        NSRange columns;
+        if(self->_canDrawFixedASCII&&TLiveDamage(previous,snapshot,&columns)&&columns.length){
+            CGFloat width=snapshot.metrics.cellWidth;
+            CGFloat glow=[snapshot.style[@"glow"] doubleValue];
+            CGFloat margin=glow>0?ceil(3*(1+glow*3)/MAX(1,width))+1:1;
+            damage.origin.x=[snapshot.style[@"left"] doubleValue]+(columns.location-margin)*width;
+            damage.size.width=(columns.length+2*margin)*width;
+        }else{
+            if(previous.cursorVisible)damage=NSUnionRect(damage,NSInsetRect(TCursorRect(previous),-1,-1));
+            if(snapshot.cursorVisible)damage=NSUnionRect(damage,NSInsetRect(TCursorRect(snapshot),-1,-1));
+        }
+        self->_displaySnapshot=snapshot;if(cursorTransition)self->_appKitCursorTransitionCount++;[self updateIntelCursorOverlayForSnapshot:snapshot];if(NSIsEmptyRect(damage))damage=self.bounds;[self setNeedsDisplayInRect:NSIntersectionRect(damage,self.bounds)];}];
     NSError *error=nil;[appkit configureWithMetrics:metrics error:&error];_renderBackend=appkit;self.wantsLayer=self.tiledRendering;[self markAllDamage];[self refreshTextView];TLog(@"renderer selected: appkit");
 }
 - (void)fallbackToAppKitForError:(NSError *)error {
@@ -1603,27 +1647,41 @@ static void TFreeHistory(THistoryRow *rows,NSUInteger capacity){
             if(row->count<cols)continue;
             row->count=(uint32_t)cols;
             TCell last={0};
-            if(row->uniform)memcpy(&last,(uint32_t *)row->storage+cols-1,4);
+            if(row->packedWidth)memcpy(&last,(uint32_t *)row->storage+cols-1,4);
             else last=((TCell *)row->storage)[cols-1];
             if(last.flags&TWide)row->count--;
         }
     }
     _historyCols=cols;
     THistoryRow *row=&_historyRows[(_historyStart+_historyCount)%_historyCapacity];
-    BOOL uniform=YES;
+    NSUInteger changes=0;
     for(NSUInteger x=1;x<len;x++){
-        if(cells[x].fg!=cells[0].fg||cells[x].bg!=cells[0].bg){uniform=NO;break;}
+        if(cells[x].fg!=cells[x-1].fg||cells[x].bg!=cells[x-1].bg){
+            if(++changes*sizeof(THistoryColor)>=len*(sizeof(TCell)-4))break;
+        }
     }
-    size_t bytes=len*(uniform?sizeof(uint32_t):sizeof(TCell));
+    size_t compact=len*4+changes*sizeof(THistoryColor);
+    BOOL packed=compact<len*sizeof(TCell);
+    size_t bytes=packed?compact:len*sizeof(TCell);
     if(bytes>row->capacity||row->capacity>MAX(256,bytes*4)){
         void *next=malloc(bytes);
         if(!next)return;
         free(row->storage);row->storage=next;row->capacity=(uint32_t)bytes;
     }
-    row->count=(uint32_t)len;row->uniform=uniform;
-    if(uniform){
+    row->count=(uint32_t)len;
+    row->packedWidth=packed?(uint32_t)len:0;
+    row->changes=packed?(uint32_t)changes:0;
+    if(packed){
         row->fg=cells[0].fg;row->bg=cells[0].bg;
-        for(NSUInteger x=0;x<len;x++)memcpy((uint32_t *)row->storage+x,cells+x,4);
+        uint32_t *words=row->storage;
+        for(NSUInteger x=0;x<len;x++)memcpy(words+x,cells+x,4);
+        if(changes){
+            THistoryColor *runs=(THistoryColor *)(words+len);
+            for(NSUInteger x=1;x<len;x++){
+                if(cells[x].fg!=cells[x-1].fg||cells[x].bg!=cells[x-1].bg)
+                    *runs++=(THistoryColor){(uint32_t)x,cells[x].fg,cells[x].bg};
+            }
+        }
     }else memcpy(row->storage,cells,bytes);
     _historyGeneration++;
     if(_historyCount<limit)_historyCount++;
@@ -2204,10 +2262,16 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
         NSUInteger n=MIN(_cols,line->count);
         [_scratchLine setLength:_cols*sizeof(TCell)];
         TCell *cells=_scratchLine.mutableBytes;
-        if(line->uniform){
+        if(line->packedWidth){
+            const uint32_t *words=line->storage;
+            const THistoryColor *runs=(const THistoryColor *)(words+line->packedWidth);
+            uint32_t fg=line->fg,bg=line->bg,next=0;
             for(NSUInteger i=0;i<n;i++){
-                memcpy(cells+i,(uint32_t *)line->storage+i,4);
-                cells[i].fg=line->fg;cells[i].bg=line->bg;
+                if(next<line->changes&&runs[next].start==i){
+                    fg=runs[next].fg;bg=runs[next].bg;next++;
+                }
+                memcpy(cells+i,words+i,4);
+                cells[i].fg=fg;cells[i].bg=bg;
             }
         }else if(n)memcpy(cells,line->storage,n*sizeof(TCell));
         if(n==_cols&&n&&(cells[n-1].flags&TWide))n--;
@@ -2350,7 +2414,7 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
     _displayScheduled=YES;
     @synchronized(self){_refreshBlocked=YES;}
     __weak typeof(self) weakSelf=self;
-    dispatch_block_t submit=^{
+    dispatch_block_t submit=^{@autoreleasepool{
         __strong typeof(weakSelf) self=weakSelf;
         if(!self||ticket!=self->_refreshTicket)return;
         self->_displayScheduled=NO;
@@ -2370,8 +2434,17 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
             }
             self->_inputTime=0;
         }
-        [self presentTerminalSnapshot:snapshot];
-        [self updateSecureKeyboardInput];if(NSWorkspace.sharedWorkspace.isVoiceOverEnabled&&!self->_accessibilityUpdatePending){self->_accessibilityUpdatePending=YES;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC),dispatch_get_main_queue(),^{__strong typeof(weakSelf) self=weakSelf;if(!self)return;self.accessibilityValue=[self visibleText];self->_accessibilityUpdatePending=NO;});}};
+        if(!interactive&&TLiveDamage(self->_displaySnapshot,snapshot,NULL))
+            self->_displaySnapshot=snapshot;
+        else{
+            [self presentTerminalSnapshot:snapshot];
+            // Complete small echoes in the current run-loop iteration.
+            if(interactive&&!self->_metalBackend&&!snapshot.fullDamage&&
+               snapshot.damagedRows.length<=2&&self.window.isVisible)
+                [self displayIfNeeded];
+        }
+        [self updateSecureKeyboardInput];if(NSWorkspace.sharedWorkspace.isVoiceOverEnabled&&!self->_accessibilityUpdatePending){self->_accessibilityUpdatePending=YES;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC),dispatch_get_main_queue(),^{__strong typeof(weakSelf) self=weakSelf;if(!self)return;self.accessibilityValue=[self visibleText];self->_accessibilityUpdatePending=NO;});}
+    }};
     // Echoes arriving through the PTY are already on the main queue here.
     // Avoid a second dispatch and let ordinary output keep its frame cap.
     if(interactive)submit();
@@ -2405,14 +2478,23 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
     uint32_t defaultForeground=[style[@"foreground"] unsignedIntValue],defaultBackground=[style[@"background"] unsignedIntValue],cursorColor=[style[@"cursor"] unsignedIntValue],accent=[style[@"accent"] unsignedIntValue],selectionColor=[style[@"selection"] unsignedIntValue];NSString *cursorStyle=style[@"cursorStyle"]?:@"block";BOOL drawCursor=snapshot.cursorVisible;if(_intelCursorOverlay&&!_metalBackend)drawCursor=NO;BOOL blockCursor=drawCursor&&[cursorStyle isEqual:@"block"];
     [[TColor(defaultBackground) colorWithAlphaComponent:[style[@"backgroundAlpha"] doubleValue]]setFill];NSRectFillUsingOperation(dirtyRect,NSCompositingOperationCopy);
     NSInteger firstRow=MAX(0,(NSInteger)floor((NSMinY(dirtyRect)-top)/MAX(1,cellHeight))),lastRow=MIN((NSInteger)rows,(NSInteger)ceil((NSMaxY(dirtyRect)-top)/MAX(1,cellHeight))),firstColumn=MAX(0,(NSInteger)floor((NSMinX(dirtyRect)-left)/MAX(1,cellWidth))),lastColumn=MIN((NSInteger)columns,(NSInteger)ceil((NSMaxX(dirtyRect)-left)/MAX(1,cellWidth)));if(lastRow<firstRow)lastRow=firstRow;if(lastColumn<firstColumn)lastColumn=firstColumn;
-    NSShadow *shadow=nil;CGFloat glow=[style[@"glow"] doubleValue];if(glow>0){shadow=[NSShadow new];shadow.shadowColor=[TColor(accent) colorWithAlphaComponent:glow];shadow.shadowBlurRadius=1+glow*3;shadow.shadowOffset=NSZeroSize;}
+    NSShadow *shadow=nil;CGFloat glow=[style[@"glow"] doubleValue];if(glow>0){shadow=[NSShadow new];shadow.shadowColor=[TColor(accent) colorWithAlphaComponent:glow];shadow.shadowBlurRadius=1+glow*3;shadow.shadowOffset=NSZeroSize;
+        // Include neighboring glyphs whose shadows fall inside the clip.
+        NSInteger halo=(NSInteger)ceil(3*shadow.shadowBlurRadius/MAX(1,cellWidth))+1;
+        firstColumn=MAX(0,firstColumn-halo);
+        lastColumn=MIN((NSInteger)columns,lastColumn+halo);
+    }
     const uint8_t *underlines=snapshot.underlineStyles.bytes,*selected=snapshot.selectionMask.bytes,*searched=snapshot.searchMask.bytes,*linked=snapshot.linkMask.bytes;NSArray<NSNumber *> *plain=style[@"plainPalette"];NSUInteger plainCount=[style[@"colorize"] boolValue]?MIN((NSUInteger)8,plain.count):0;
     [_glyphScratch setLength:MAX((NSUInteger)1,columns*2)*sizeof(unichar)];[_colorScratch setLength:MAX((NSUInteger)1,columns)*sizeof(uint32_t)];unichar *glyphs=_glyphScratch.mutableBytes;uint32_t *plainForegrounds=_colorScratch.mutableBytes;
     for(NSInteger y=firstRow;y<lastRow;y++){[NSGraphicsContext saveGraphicsState];NSRectClip(NSMakeRect(left,top+y*cellHeight,columns*cellWidth,cellHeight));const TCell *line=[snapshot cellsForRow:y];BOOL inToken=NO;NSUInteger token=0;
-        for(NSUInteger column=0;column<columns;column++){BOOL whitespace=!line[column].ch||line[column].ch==' '||line[column].ch=='\t';if(whitespace)inToken=NO;else if(!inToken){inToken=YES;token++;}plainForegrounds[column]=plainCount&&!whitespace?[plain[(token-1)%plainCount] unsignedIntValue]:defaultForeground;}
+        for(NSUInteger column=0;column<(NSUInteger)lastColumn;column++){BOOL whitespace=!line[column].ch||line[column].ch==' '||line[column].ch=='\t';if(whitespace)inToken=NO;else if(!inToken){inToken=YES;token++;}plainForegrounds[column]=plainCount&&!whitespace?[plain[(token-1)%plainCount] unsignedIntValue]:defaultForeground;}
         NSInteger x=firstColumn;while(x<lastColumn){NSUInteger index=y*columns+x;TCell cell=line[x];BOOL inverse=(cell.flags&TInverse)!=0,cursorCell=blockCursor&&(NSUInteger)y==snapshot.cursorY&&(NSUInteger)x==snapshot.cursorX;uint32_t background=cursorCell?cursorColor:(inverse?(cell.fg==TDefaultColor?defaultForeground:cell.fg):(cell.bg==TDefaultColor?defaultBackground:cell.bg));if(!cursorCell&&searched[index])background=accent;BOOL paintsBackground=cursorCell||TRenderShouldPaintCellBackground(cell.bg,TDefaultColor,inverse,background,defaultBackground);NSInteger kind=cursorCell?4:(selected[index]?1:(searched[index]?3:(paintsBackground?2:0))),start=x;x++;while(x<lastColumn){NSUInteger nextIndex=y*columns+x;TCell next=line[x];BOOL nextInverse=(next.flags&TInverse)!=0,nextCursor=blockCursor&&(NSUInteger)y==snapshot.cursorY&&(NSUInteger)x==snapshot.cursorX;uint32_t nextBackground=nextCursor?cursorColor:(nextInverse?(next.fg==TDefaultColor?defaultForeground:next.fg):(next.bg==TDefaultColor?defaultBackground:next.bg));if(!nextCursor&&searched[nextIndex])nextBackground=accent;BOOL nextPaintsBackground=nextCursor||TRenderShouldPaintCellBackground(next.bg,TDefaultColor,nextInverse,nextBackground,defaultBackground);NSInteger nextKind=nextCursor?4:(selected[nextIndex]?1:(searched[nextIndex]?3:(nextPaintsBackground?2:0)));if(nextKind!=kind||((kind==2||kind==4)&&nextBackground!=background))break;x++;}if(kind){[TColor(kind==4?cursorColor:(kind==1?selectionColor:(kind==3?accent:background)))setFill];NSRectFill(NSMakeRect(left+start*cellWidth,top+y*cellHeight,(x-start)*cellWidth,cellHeight));}}
         if(drawCursor&&(NSUInteger)y==snapshot.cursorY&&!blockCursor){[TColor(cursorColor)setFill];NSRectFill(TCursorRect(snapshot));}
-        x=firstColumn;while(x<lastColumn){NSUInteger index=y*columns+x;TCell cell=line[x];if(cell.flags&TContinuation){x++;continue;}BOOL inverse=(cell.flags&TInverse)!=0,cursorCell=blockCursor&&(NSUInteger)y==snapshot.cursorY&&(NSUInteger)x==snapshot.cursorX;uint32_t foreground=cursorCell||searched[index]?defaultBackground:(inverse?(cell.bg==TDefaultColor?defaultBackground:cell.bg):(cell.fg==TDefaultColor?plainForegrounds[x]:cell.fg));uint8_t flags=(cell.flags&TStyleMask)|(linked[index]?TUnderline:0),underline=underlines[index];TBlockElementRect blockRects[2];NSUInteger blockCount=TBlockElementRects(cell.ch,blockRects);if(blockCount){[TColor(foreground)setFill];CGFloat cellX=left+x*cellWidth,cellY=top+y*cellHeight;for(NSUInteger block=0;block<blockCount;block++)NSRectFill([self pixelAlignedBlockRect:blockRects[block] cellX:cellX cellY:cellY width:cellWidth height:cellHeight scale:snapshot.metrics.scale]);if(flags&TUnderline){NSFont *font=(flags&TBold)?style[@"boldFont"]:((flags&TItalic)?style[@"italicFont"]:style[@"font"]);if(!font)font=[NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular];[self drawBlockUnderlineAtX:cellX y:cellY+font.ascender-font.underlinePosition width:cellWidth font:font foreground:foreground style:MAX((uint8_t)1,underline) scale:snapshot.metrics.scale];}x++;continue;}if((cell.flags&(TWide|TCluster))||cell.ch>=0x80){NSString *text=[self stringForSnapshot:snapshot codepoint:cell.ch];NSUInteger span=(cell.flags&TWide)?2:1;[NSGraphicsContext saveGraphicsState];NSRectClip(NSMakeRect(left+x*cellWidth,top+y*cellHeight,span*cellWidth,cellHeight));[text drawAtPoint:NSMakePoint(left+x*cellWidth,top+y*cellHeight) withAttributes:[self wideSnapshotTextAttributes:snapshot foreground:foreground flags:flags shadow:shadow underlineStyle:underline]];[NSGraphicsContext restoreGraphicsState];x+=span;continue;}NSInteger start=x;NSUInteger length=0;BOOL hasGlyph=NO;while(x<lastColumn){NSUInteger nextIndex=y*columns+x;TCell next=line[x];if(next.flags&(TWide|TCluster|TContinuation)||next.ch>=0x80)break;BOOL nextInverse=(next.flags&TInverse)!=0,nextCursor=blockCursor&&(NSUInteger)y==snapshot.cursorY&&(NSUInteger)x==snapshot.cursorX;uint32_t nextForeground=nextCursor||searched[nextIndex]?defaultBackground:(nextInverse?(next.bg==TDefaultColor?defaultBackground:next.bg):(next.fg==TDefaultColor?plainForegrounds[x]:next.fg));uint8_t nextFlags=(next.flags&TStyleMask)|(linked[nextIndex]?TUnderline:0);uint8_t nextUnderline=underlines[nextIndex];if(nextForeground!=foreground||nextFlags!=flags||nextUnderline!=underline)break;uint32_t codepoint=next.ch?:' ';if(codepoint!=' ')hasGlyph=YES;length=TAppendUTF16(glyphs,length,codepoint);x++;}if(hasGlyph&&length){
+        // A partial repaint may start on the second half of a wide glyph
+        // in an unchanged row. Its leading cell owns the drawing operation.
+        x=firstColumn;
+        if(x>0&&x<lastColumn&&(line[x].flags&TContinuation))x--;
+        while(x<lastColumn){NSUInteger index=y*columns+x;TCell cell=line[x];if(cell.flags&TContinuation){x++;continue;}BOOL inverse=(cell.flags&TInverse)!=0,cursorCell=blockCursor&&(NSUInteger)y==snapshot.cursorY&&(NSUInteger)x==snapshot.cursorX;uint32_t foreground=cursorCell||searched[index]?defaultBackground:(inverse?(cell.bg==TDefaultColor?defaultBackground:cell.bg):(cell.fg==TDefaultColor?plainForegrounds[x]:cell.fg));uint8_t flags=(cell.flags&TStyleMask)|(linked[index]?TUnderline:0),underline=underlines[index];TBlockElementRect blockRects[2];NSUInteger blockCount=TBlockElementRects(cell.ch,blockRects);if(blockCount){[TColor(foreground)setFill];CGFloat cellX=left+x*cellWidth,cellY=top+y*cellHeight;for(NSUInteger block=0;block<blockCount;block++)NSRectFill([self pixelAlignedBlockRect:blockRects[block] cellX:cellX cellY:cellY width:cellWidth height:cellHeight scale:snapshot.metrics.scale]);if(flags&TUnderline){NSFont *font=(flags&TBold)?style[@"boldFont"]:((flags&TItalic)?style[@"italicFont"]:style[@"font"]);if(!font)font=[NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular];[self drawBlockUnderlineAtX:cellX y:cellY+font.ascender-font.underlinePosition width:cellWidth font:font foreground:foreground style:MAX((uint8_t)1,underline) scale:snapshot.metrics.scale];}x++;continue;}if((cell.flags&(TWide|TCluster))||cell.ch>=0x80){NSString *text=[self stringForSnapshot:snapshot codepoint:cell.ch];NSUInteger span=(cell.flags&TWide)?2:1;[NSGraphicsContext saveGraphicsState];NSRectClip(NSMakeRect(left+x*cellWidth,top+y*cellHeight,span*cellWidth,cellHeight));[text drawAtPoint:NSMakePoint(left+x*cellWidth,top+y*cellHeight) withAttributes:[self wideSnapshotTextAttributes:snapshot foreground:foreground flags:flags shadow:shadow underlineStyle:underline]];[NSGraphicsContext restoreGraphicsState];x+=span;continue;}NSInteger start=x;NSUInteger length=0;BOOL hasGlyph=NO;while(x<lastColumn){NSUInteger nextIndex=y*columns+x;TCell next=line[x];if(next.flags&(TWide|TCluster|TContinuation)||next.ch>=0x80)break;BOOL nextInverse=(next.flags&TInverse)!=0,nextCursor=blockCursor&&(NSUInteger)y==snapshot.cursorY&&(NSUInteger)x==snapshot.cursorX;uint32_t nextForeground=nextCursor||searched[nextIndex]?defaultBackground:(nextInverse?(next.bg==TDefaultColor?defaultBackground:next.bg):(next.fg==TDefaultColor?plainForegrounds[x]:next.fg));uint8_t nextFlags=(next.flags&TStyleMask)|(linked[nextIndex]?TUnderline:0);uint8_t nextUnderline=underlines[nextIndex];if(nextForeground!=foreground||nextFlags!=flags||nextUnderline!=underline)break;uint32_t codepoint=next.ch?:' ';if(codepoint!=' ')hasGlyph=YES;length=TAppendUTF16(glyphs,length,codepoint);x++;}if(hasGlyph&&length){
             NSPoint origin=NSMakePoint(left+start*cellWidth,top+y*cellHeight);
             [NSGraphicsContext saveGraphicsState];
             NSRectClip(NSMakeRect(origin.x,origin.y,(x-start)*cellWidth,cellHeight));
@@ -3621,6 +3703,24 @@ static int TRunTerminalSelfTest(void) {
         }
         [ring consumeData:[@"\033[3J" dataUsingEncoding:NSUTF8StringEncoding]];
         if(ring.renderSnapshot.historyCount)return 245;
+        [ring consumeData:[@"\033[2J\033[Habc" dataUsingEncoding:NSUTF8StringEncoding]];
+        TRenderSnapshot *before=[ring consumeTestFrame:YES];
+        [ring consumeData:[@"\rabc" dataUsingEncoding:NSUTF8StringEncoding]];
+        TRenderSnapshot *same=[ring consumeTestFrame:NO];
+        if(!TLiveDamage(before,same,NULL))return 246;
+        [ring consumeData:[@"\raXc" dataUsingEncoding:NSUTF8StringEncoding]];
+        TRenderSnapshot *changed=[ring consumeTestFrame:NO];
+        NSRange columns;
+        if(TLiveDamage(same,changed,NULL)||!TLiveDamage(same,changed,&columns)||
+           !NSEqualRanges(columns,NSMakeRange(1,1)))return 247;
+        [ring consumeData:[@"\ra\033[1mX\033[mc" dataUsingEncoding:NSUTF8StringEncoding]];
+        if(TLiveDamage(changed,[ring consumeTestFrame:NO],&columns))return 248;
+        for(int n=0;n<130;n++)
+            [ring consumeData:[@"\r\nA\033[32mB\033[mC\033[31mD\033[mE" dataUsingEncoding:NSUTF8StringEncoding]];
+        NSData *hold=nil;
+        const TCell *dense=[ring lineAtDocumentIndex:2 temporary:&hold];
+        if(!dense||dense[4].ch!='E'||dense[0].fg!=dense[4].fg||
+           dense[1].fg==dense[3].fg||dense[1].fg==dense[0].fg)return 249;
     }
     CGFloat scrollAccumulator=0;CGFloat scrollUnit=18*0.22;if(TAccumulatePreciseScroll(scrollUnit*0.65,18,YES,&scrollAccumulator)!=0||TAccumulatePreciseScroll(-scrollUnit*0.65,18,NO,&scrollAccumulator)!=0||TAccumulatePreciseScroll(-scrollUnit*0.65,18,NO,&scrollAccumulator)!=-1)return 213;
     if(TRenderShouldPaintCellBackground(0x101216,TDefaultColor,NO,0x101216,0x101216)||!TRenderShouldPaintCellBackground(0x20242C,TDefaultColor,NO,0x20242C,0x101216)||!TRenderShouldPaintCellBackground(TDefaultColor,TDefaultColor,YES,0xD8DEE9,0x101216))return 214;
@@ -4056,13 +4156,27 @@ static NSDictionary *TCaptureAppKitParityFrame(TTerminalView *view,TRenderSnapsh
     return @{@"pixels":[pixels copy],@"width":@(width),@"height":@(height),@"bytesPerRow":@(bytesPerRow),@"generation":@(snapshot.generation)};
 }
 
-static TRenderSnapshot *TTransparentRedrawSnapshot(TRenderSnapshot *source,uint64_t generation,NSString *text,CGFloat alpha) {
-    NSUInteger rows=source.metrics.rows,columns=source.metrics.columns,count=rows*columns;NSMutableData *cells=[NSMutableData dataWithLength:count*sizeof(TCell)],*underlines=[NSMutableData dataWithLength:count],*selection=[NSMutableData dataWithLength:count],*search=[NSMutableData dataWithLength:count],*links=[NSMutableData dataWithLength:count];TCell *values=cells.mutableBytes,blank={.ch=' ',.fg=TDefaultColor,.bg=TDefaultColor};for(NSUInteger index=0;index<count;index++)values[index]=blank;NSData *utf8=[text dataUsingEncoding:NSUTF8StringEncoding];const uint8_t *bytes=utf8.bytes;for(NSUInteger index=0;index<MIN(columns,utf8.length);index++)values[index]=(TCell){.ch=bytes[index],.fg=TDefaultColor,.bg=TDefaultColor};NSMutableDictionary *style=[source.style mutableCopy];style[@"backgroundAlpha"]=@(alpha);style[@"glow"]=@0;style[@"scanlines"]=@0;style[@"vignette"]=@0;return [[TRenderSnapshot alloc]initWithGeneration:generation metrics:source.metrics cells:cells cellRows:nil underlineStyles:underlines selectionMask:selection searchMask:search linkMask:links graphemes:@[] style:style links:@{} images:@{} cursorX:MIN(text.length,columns-1) cursorY:0 cursorVisible:NO historyCount:0 historyOffset:0 fullDamage:YES damagedRows:NSMakeRange(0,rows)];
+static TRenderSnapshot *TTransparentRedrawSnapshot(TRenderSnapshot *source,uint64_t generation,NSString *text,CGFloat alpha,CGFloat glow) {
+    NSUInteger rows=source.metrics.rows,columns=source.metrics.columns,count=rows*columns;NSMutableData *cells=[NSMutableData dataWithLength:count*sizeof(TCell)],*underlines=[NSMutableData dataWithLength:count],*selection=[NSMutableData dataWithLength:count],*search=[NSMutableData dataWithLength:count],*links=[NSMutableData dataWithLength:count];TCell *values=cells.mutableBytes,blank={.ch=' ',.fg=TDefaultColor,.bg=TDefaultColor};for(NSUInteger index=0;index<count;index++)values[index]=blank;NSData *utf8=[text dataUsingEncoding:NSUTF8StringEncoding];const uint8_t *bytes=utf8.bytes;for(NSUInteger index=0;index<MIN(columns,utf8.length);index++)values[index]=(TCell){.ch=bytes[index],.fg=TDefaultColor,.bg=TDefaultColor};NSMutableDictionary *style=[source.style mutableCopy];style[@"backgroundAlpha"]=@(alpha);style[@"glow"]=@(glow);style[@"scanlines"]=@0;style[@"vignette"]=@0;return [[TRenderSnapshot alloc]initWithGeneration:generation metrics:source.metrics cells:cells cellRows:nil underlineStyles:underlines selectionMask:selection searchMask:search linkMask:links graphemes:@[] style:style links:@{} images:@{} cursorX:MIN(text.length,columns-1) cursorY:0 cursorVisible:NO historyCount:0 historyOffset:0 fullDamage:YES damagedRows:NSMakeRange(0,rows)];
 }
 
 static BOOL TAppKitTransparentRedrawMatchesClean(TTerminalView *view,TRenderSnapshot *source) {
     NSUInteger width=(NSUInteger)ceil(source.metrics.viewportWidth),height=(NSUInteger)ceil(source.metrics.viewportHeight),stride=width*4;if(!width||!height)return NO;NSArray<NSString *> *updates=@[@"Codex streaming response with a long redraw tail",@"OK",@"status: checking renderer state",@"",@"prompt >",@"a much longer line that must replace every prior glyph",@"done"];
-    for(NSNumber *alphaValue in @[@0,@0.28]){CGFloat alpha=alphaValue.doubleValue;NSMutableData *incremental=[NSMutableData dataWithLength:stride*height],*clean=[NSMutableData dataWithLength:stride*height];CGColorSpaceRef colorSpace=CGColorSpaceCreateDeviceRGB();CGContextRef incrementalContext=colorSpace?CGBitmapContextCreate(incremental.mutableBytes,width,height,8,stride,colorSpace,(CGBitmapInfo)(kCGImageAlphaPremultipliedFirst|kCGBitmapByteOrder32Little)):NULL;CGContextRef cleanContext=colorSpace?CGBitmapContextCreate(clean.mutableBytes,width,height,8,stride,colorSpace,(CGBitmapInfo)(kCGImageAlphaPremultipliedFirst|kCGBitmapByteOrder32Little)):NULL;if(colorSpace)CGColorSpaceRelease(colorSpace);if(!incrementalContext||!cleanContext){if(incrementalContext)CGContextRelease(incrementalContext);if(cleanContext)CGContextRelease(cleanContext);return NO;}NSGraphicsContext *graphics=[NSGraphicsContext graphicsContextWithCGContext:incrementalContext flipped:YES];[NSGraphicsContext saveGraphicsState];NSGraphicsContext.currentContext=graphics;TRenderSnapshot *finalFrame=nil;for(NSUInteger cycle=0;cycle<28;cycle++){NSString *text=updates[cycle%updates.count];finalFrame=TTransparentRedrawSnapshot(source,9001+cycle,text,alpha);[view setDisplaySnapshotForRendererSelfTest:finalFrame];CGFloat top=[finalFrame.style[@"top"] doubleValue];[view drawRect:cycle?NSMakeRect(0,top,view.bounds.size.width,finalFrame.metrics.cellHeight):view.bounds];}[NSGraphicsContext restoreGraphicsState];CGContextFlush(incrementalContext);graphics=[NSGraphicsContext graphicsContextWithCGContext:cleanContext flipped:YES];[NSGraphicsContext saveGraphicsState];NSGraphicsContext.currentContext=graphics;[view setDisplaySnapshotForRendererSelfTest:finalFrame];[view drawRect:view.bounds];[NSGraphicsContext restoreGraphicsState];CGContextFlush(cleanContext);CGContextRelease(incrementalContext);CGContextRelease(cleanContext);if(![incremental isEqual:clean])return NO;}return YES;
+    for(NSNumber *glow in @[@0,@0.06]){
+      for(NSNumber *alphaValue in @[@0,@0.28]){CGFloat alpha=alphaValue.doubleValue;NSMutableData *incremental=[NSMutableData dataWithLength:stride*height],*clean=[NSMutableData dataWithLength:stride*height];CGColorSpaceRef colorSpace=CGColorSpaceCreateDeviceRGB();CGContextRef incrementalContext=colorSpace?CGBitmapContextCreate(incremental.mutableBytes,width,height,8,stride,colorSpace,(CGBitmapInfo)(kCGImageAlphaPremultipliedFirst|kCGBitmapByteOrder32Little)):NULL;CGContextRef cleanContext=colorSpace?CGBitmapContextCreate(clean.mutableBytes,width,height,8,stride,colorSpace,(CGBitmapInfo)(kCGImageAlphaPremultipliedFirst|kCGBitmapByteOrder32Little)):NULL;if(colorSpace)CGColorSpaceRelease(colorSpace);if(!incrementalContext||!cleanContext){if(incrementalContext)CGContextRelease(incrementalContext);if(cleanContext)CGContextRelease(cleanContext);return NO;}NSGraphicsContext *graphics=[NSGraphicsContext graphicsContextWithCGContext:incrementalContext flipped:YES];[NSGraphicsContext saveGraphicsState];NSGraphicsContext.currentContext=graphics;TRenderSnapshot *finalFrame=nil;for(NSUInteger cycle=0;cycle<28;cycle++){NSString *text=updates[cycle%updates.count];if(glow.doubleValue>0)text=cycle%2?@"abcdefghijklXnopqrstuvwxyz":@"abcdefghijklmnopqrstuvwxyz";
+        finalFrame=TTransparentRedrawSnapshot(source,9001+cycle,text,alpha,glow.doubleValue);[view setDisplaySnapshotForRendererSelfTest:finalFrame];CGFloat top=[finalFrame.style[@"top"] doubleValue];NSRect damage=cycle?NSMakeRect(0,top,view.bounds.size.width,finalFrame.metrics.cellHeight):view.bounds;
+        if(cycle&&glow.doubleValue>0){
+            CGFloat w=finalFrame.metrics.cellWidth;
+            damage.origin.x=[finalFrame.style[@"left"] doubleValue]+10*w;
+            damage.size.width=5*w;
+        }
+        [NSGraphicsContext saveGraphicsState];
+        NSRectClip(damage);
+        [view drawRect:damage];
+        [NSGraphicsContext restoreGraphicsState];}[NSGraphicsContext restoreGraphicsState];CGContextFlush(incrementalContext);graphics=[NSGraphicsContext graphicsContextWithCGContext:cleanContext flipped:YES];[NSGraphicsContext saveGraphicsState];NSGraphicsContext.currentContext=graphics;[view setDisplaySnapshotForRendererSelfTest:finalFrame];[view drawRect:view.bounds];[NSGraphicsContext restoreGraphicsState];CGContextFlush(cleanContext);CGContextRelease(incrementalContext);CGContextRelease(cleanContext);if(![incremental isEqual:clean])return NO;
+      }
+    }
+    return YES;
 }
 
 static double TParityBlockRMS(NSDictionary *appkit,NSDictionary *metal,TRenderSnapshot *snapshot,BOOL flipAppKit) {
@@ -4164,7 +4278,12 @@ static int TRunRendererCacheSelfTest(void) {
 static int TRunRendererSchedulerSelfTest(void) {
     if(getenv("CI")){TConfig *config=[TConfig new];config.renderer=@"appkit";config.shell=@"/usr/bin/true";config.shellArguments=@[];TTerminalView *terminal=[[TTerminalView alloc]initWithFrame:NSMakeRect(0,0,720,440) config:config];TRenderSnapshot *snapshot=TParityFixture(terminal.renderSnapshot,4000,@"block",YES,NO,NO,NO,2);if(!snapshot.isValid){fputs("renderer-scheduler-self-test failed stage=headless-snapshot\n",stderr);return 100;}fputs("renderer-scheduler-self-test ok mode=headless-ci semantic=exact display-link-gate=requires-metal-host\n",stdout);return 0;}
     [TApplication sharedApplication];TConfig *config=[TConfig new];config.renderer=@"metal";config.blur=NO;config.shell=@"/usr/bin/true";config.shellArguments=@[];NSWindow *window=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,720,440) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];window.releasedWhenClosed=NO;TTerminalView *terminal=[[TTerminalView alloc]initWithFrame:window.contentView.bounds config:config];terminal.activeTerminal=YES;window.contentView=terminal;[window orderFront:nil];[window displayIfNeeded];if(![terminal.diagnosticState[@"renderer"] isEqual:@"metal"]){[window close];fputs("renderer-scheduler-self-test ok metal=unavailable semantic-only\n",stdout);return 0;}
-    TRenderSnapshot *base=TParityFixture(terminal.renderSnapshot,4000,@"block",YES,NO,NO,NO,2);if(![terminal configureRendererForSnapshotSelfTest:base]){[window close];fputs("renderer-scheduler-self-test failed stage=configure\n",stderr);return 101;}[terminal presentSnapshotForRendererSelfTest:base];if(!TWaitForMetalGeneration(terminal,base.generation,3)){[window close];fputs("renderer-scheduler-self-test failed stage=initial-timeout\n",stderr);return 102;}
+    TRenderSnapshot *base=TParityFixture(terminal.renderSnapshot,4000,@"block",YES,NO,NO,NO,2);if(![terminal configureRendererForSnapshotSelfTest:base]){[window close];fputs("renderer-scheduler-self-test failed stage=configure\n",stderr);return 101;}
+    setenv("TERMATICA_TEST_DRAWABLE_MISS","1",1);
+    [terminal presentSnapshotForRendererSelfTest:base];
+    BOOL recovered=TWaitForMetalGeneration(terminal,base.generation,3);
+    unsetenv("TERMATICA_TEST_DRAWABLE_MISS");
+    if(!recovered){[window close];fputs("renderer-scheduler-self-test failed stage=initial-timeout\n",stderr);return 102;}
     const uint64_t first=4001,last=5000;for(uint64_t generation=first;generation<=last;generation++)[terminal presentSnapshotForRendererSelfTest:TCacheFixtureSnapshot(base,generation,base.images)];if(!TWaitForMetalGeneration(terminal,last,5)){NSDictionary *stats=[terminal metalSchedulerDiagnosticsForRendererSelfTest];[window close];fprintf(stderr,"renderer-scheduler-self-test failed stage=burst-timeout stats=%s\n",stats.description.UTF8String);return 103;}
     [terminal presentSnapshotForRendererSelfTest:TCacheFixtureSnapshot(base,3999,base.images)];NSDictionary *stats=[terminal metalSchedulerDiagnosticsForRendererSelfTest];BOOL valid=[stats[@"pendingSnapshots"] unsignedIntegerValue]<=1&&[stats[@"maximumInFlightFrames"] unsignedIntegerValue]<=1&&[stats[@"coalescedSnapshots"] unsignedIntegerValue]>0&&[stats[@"generationReversals"] unsignedIntegerValue]==0&&[stats[@"lastAcceptedGeneration"] unsignedLongLongValue]==last&&[stats[@"lastSubmittedGeneration"] unsignedLongLongValue]==last;if(!valid){[window close];fprintf(stderr,"renderer-scheduler-self-test failed stage=bounded-monotonic stats=%s\n",stats.description.UTF8String);return 104;}
     TRenderMetrics resized=base.metrics;resized.viewportWidth+=17;resized.viewportHeight+=13;TRenderSnapshot *resizeSnapshot=[[TRenderSnapshot alloc]initWithGeneration:last+2 metrics:resized cells:base.cells cellRows:nil underlineStyles:base.underlineStyles selectionMask:base.selectionMask searchMask:base.searchMask linkMask:base.linkMask graphemes:base.graphemes style:base.style links:base.links images:base.images cursorX:base.cursorX cursorY:base.cursorY cursorVisible:base.cursorVisible historyCount:base.historyCount historyOffset:base.historyOffset fullDamage:YES damagedRows:NSMakeRange(0,resized.rows)];CFAbsoluteTime resizeStart=CFAbsoluteTimeGetCurrent();if(![terminal configureRendererForSnapshotSelfTest:resizeSnapshot]||![terminal.diagnosticState[@"rendererSurfaceHidden"] boolValue]){[window close];fputs("renderer-scheduler-self-test failed stage=resize-configure\n",stderr);return 105;}[terminal presentSnapshotForRendererSelfTest:TCacheFixtureSnapshot(base,last+1,base.images)];NSDate *staleDeadline=[NSDate dateWithTimeIntervalSinceNow:0.05];while(staleDeadline.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.002]];if([terminal.diagnosticState[@"renderGeneration"] unsignedLongLongValue]>=last+1||![terminal.diagnosticState[@"rendererSurfaceHidden"] boolValue]){[window close];fputs("renderer-scheduler-self-test failed stage=stale-resize-frame\n",stderr);return 106;}[terminal presentSnapshotForRendererSelfTest:resizeSnapshot];if(!TWaitForMetalGeneration(terminal,last+2,2)){[window close];fputs("renderer-scheduler-self-test failed stage=resize-timeout\n",stderr);return 107;}NSDate *revealDeadline=[NSDate dateWithTimeIntervalSinceNow:0.1];while([terminal.diagnosticState[@"rendererSurfaceHidden"] boolValue]&&revealDeadline.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.002]];if([terminal.diagnosticState[@"rendererSurfaceHidden"] boolValue]){[window close];fputs("renderer-scheduler-self-test failed stage=resize-reveal\n",stderr);return 108;}double resizeMilliseconds=(CFAbsoluteTimeGetCurrent()-resizeStart)*1000.0;stats=[terminal metalSchedulerDiagnosticsForRendererSelfTest];BOOL displayLinkActive=[stats[@"displayLinkActive"] boolValue];[window close];fprintf(stdout,"renderer-scheduler-self-test ok burst=%llu coalesced=%lu max-in-flight=%lu reversals=%lu stale-resize-dropped=yes resize-ms=%.3f display-link=%s\n",(unsigned long long)(last-first+1),(unsigned long)[stats[@"coalescedSnapshots"] unsignedIntegerValue],(unsigned long)[stats[@"maximumInFlightFrames"] unsignedIntegerValue],(unsigned long)[stats[@"generationReversals"] unsignedIntegerValue],resizeMilliseconds,displayLinkActive?"active":"immediate-fallback");return 0;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.18.0
+
+- Pack color changes in scrollback when this requires less memory than storing full cells.
+- Skip duplicate frames while preserving scrollback and terminal replies.
+- Limit AppKit redraws for fixed-pitch ASCII and draw small keyboard echoes immediately.
+- Pick up newer Metal frames after waiting for a drawable. Retry a missed drawable once.
+- [Compare AppKit and Metal](benchmarks/2026-12-28-v1.18.0) with repeated output and numbered lines.
+
 ## 1.17.0
 
 - Start the first shell before AppKit finishes launching. Prepare arguments and the environment in the parent process.

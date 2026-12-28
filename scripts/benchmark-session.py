@@ -14,6 +14,8 @@ parser.add_argument("output", type=Path)
 parser.add_argument("--app", type=Path, default=Path("build/Termatica.app"))
 parser.add_argument("--baseline", type=Path)
 parser.add_argument("--rounds", type=int, default=3)
+parser.add_argument("--changing",action="store_true",help="number every line to force visible scrolling")
+parser.add_argument("--renderer", choices=["appkit","metal"], default="appkit")
 parser.add_argument("--only", nargs="+")
 parser.add_argument("--battery", action="store_true", help="sample whole-Mac discharge once per second while unplugged")
 parser.add_argument("--idle", type=float, default=5)
@@ -61,7 +63,7 @@ def measure(name,folder):
         binary=(args.baseline if name=="baseline" else args.app).resolve()/"Contents/MacOS"
         env.update(TERMATICA_CONFIG_DIR=str(folder),TERMATICA_VERBOSE="1")
         for k,v in (("shell",shell[0]),("shellArguments",shell[1:]),("updates.checkOnLaunch","off"),
-                    ("fontName","Monaco"),("fontSize",11)):
+                    ("appearance.renderer",args.renderer),("fontName","Monaco"),("fontSize",11)):
             sp.run([binary/"t","c","set",k,json.dumps(v) if v!="off" else v],check=True,
                    env=env,stdout=sp.DEVNULL)
         cmd=[binary/"Termatica"]
@@ -126,6 +128,10 @@ def measure(name,folder):
                        reply_p95_ms=p95(samples[:100]),scroll_reply_p95_ms=p95(samples[100:]))
             if name in ("baseline","termatica"):
                 text=(folder/"app.log").read_text()
+                if f"renderer selected: {args.renderer}" not in text or "falling back to AppKit" in text:
+                    raise RuntimeError(f"Could not verify {args.renderer} renderer")
+                out["renderer"]=args.renderer
+                out["changing"]=args.changing
                 match=re.search(r'\+([0-9.]+)ms\] first terminal frame submitted',text)
                 if match:out["frame_ms"]=float(match[1])
             return out
@@ -147,7 +153,7 @@ records=[]
 failed=False
 with tempfile.TemporaryDirectory(dir="/tmp") as root:
     probe=Path(root)/"probe"
-    sp.run(["clang","-O2","-Wall",Path(__file__).with_name("session-probe.c"),"-o",probe],check=True)
+    sp.run(["clang","-O2","-Wall",f"-DCHANGING={int(args.changing)}",Path(__file__).with_name("session-probe.c"),"-o",probe],check=True)
     sp.check_output([probe])  # Exclude first execution of the freshly compiled probe.
     for i in range(args.rounds):
         for name in names[i%len(names):]+names[:i%len(names)]:

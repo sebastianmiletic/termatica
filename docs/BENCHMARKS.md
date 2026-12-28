@@ -4,6 +4,11 @@ This document reports measured results, the commands that produced them, and
 the limits of those measurements. It does not infer terminal compatibility or
 visual quality from throughput alone.
 
+## 1.18.0 measurements
+
+[AppKit and Metal](../benchmarks/2026-12-28-v1.18.0) covers repeated and changing output, process energy, memory and PTY echo timing.
+Use the session probe's `--renderer appkit` or `--renderer metal` option and add `--changing` to number the lines.
+
 ## 1.17.0 measurements
 
 [Throughput by workload](../benchmarks/2026-12-28-v1.17.0) · [Session performance and raw data](../benchmarks/2026-12-28-v1.17.0/SESSION.md)

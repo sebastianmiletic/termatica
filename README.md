@@ -35,6 +35,18 @@ are not Apple-notarized. See [first launch and checksums](docs/INSTALL.md).
 
 Restart Termatica after updating. The optional launch check tells you when a new version is available.
 
+## Which renderer should I use?
+
+AppKit is the default. For sustained scrolling on Apple Silicon, try
+Metal with `t c set appearance.renderer metal`. Switch back with
+`t c set appearance.renderer appkit`.
+
+In [1.18.0 session tests](benchmarks/2026-12-28-v1.18.0) on one M4 Mac,
+Metal used 117.6 MiB during changing output and AppKit used 184.5 MiB.
+AppKit used slightly less memory at idle in those runs. Keyboard timing
+ends at different stages for each renderer, so it cannot tell us which
+shows a keystroke sooner.
+
 ## Performance
 
 **Termatica 1.17.0 won 58/60 throughput measurements** in five rounds
@@ -56,7 +68,7 @@ modes with three repetitions each. Render-enabled throughput measures
 accepted output while drawing can continue asynchronously. Startup,
 memory use and input latency are separate measures.
 
-In three fresh sessions, median child startup fell from 98.9 to 22.8 ms
+In three fresh 1.17.0 sessions, median child startup fell from 98.9 to 22.8 ms
 and idle memory fell from 52.4 to 43.9 MiB. Under scrolling load,
 Termatica used 177.9 MiB, the largest footprint among the six apps.
 

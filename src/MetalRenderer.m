@@ -113,6 +113,7 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
     TRenderSnapshot *_pendingSnapshot;
     CFAbsoluteTime _pendingSnapshotTime;
     BOOL _renderScheduled;
+    uint64_t _retriedGeneration;
     BOOL _stopped;
     TRenderMetrics _metrics;
     uint64_t _surfaceRevision;
@@ -428,7 +429,44 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
     @synchronized(_stateLock){
         if(_stopped||revision!=_surfaceRevision){dispatch_semaphore_signal(_inFlightSemaphore);return;}
     }
-    id<CAMetalDrawable> drawable=[_metalLayer nextDrawable];if(!drawable){@synchronized(_stateLock){if(!_pendingSnapshot||snapshot.generation>_pendingSnapshot.generation){_pendingSnapshot=snapshot;_pendingSnapshotTime=CFAbsoluteTimeGetCurrent();}}dispatch_semaphore_signal(_inFlightSemaphore);return;}
+    id<CAMetalDrawable> drawable=nil;
+#if TERMATICA_BENCHMARKS
+    if(!getenv("TERMATICA_TEST_DRAWABLE_MISS")||_retriedGeneration==snapshot.generation)
+#endif
+        drawable=[_metalLayer nextDrawable];
+    @synchronized(_stateLock){
+        if(_stopped||revision!=_surfaceRevision){
+            dispatch_semaphore_signal(_inFlightSemaphore);
+            return;
+        }
+        if(!drawable){
+            dispatch_semaphore_signal(_inFlightSemaphore);
+            // A keystroke can be the last update for a long time. Retry a
+            // missed drawable once without spinning while the window is hidden.
+            if(!_pendingSnapshot&&_retriedGeneration!=snapshot.generation){
+                _retriedGeneration=snapshot.generation;
+                _pendingSnapshot=snapshot;
+                _pendingSnapshotTime=CFAbsoluteTimeGetCurrent();
+                _renderScheduled=YES;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,8*NSEC_PER_MSEC),
+                               _renderQueue,^{[self drainSnapshots];});
+            }
+            return;
+        }
+        // A drawable can take a refresh cycle to arrive. Pick up any echo
+        // received during the wait before doing expensive glyph work.
+        if(_pendingSnapshot.generation>snapshot.generation){
+            TRenderMetrics current=snapshot.metrics,next=_pendingSnapshot.metrics;
+            if(!memcmp(&current,&next,sizeof(current))){
+                snapshot=_pendingSnapshot;
+                snapshotWaitMilliseconds=MAX(0,(CFAbsoluteTimeGetCurrent()-_pendingSnapshotTime)*1000);
+                _pendingSnapshot=nil;
+                _pendingSnapshotTime=0;
+                _coalescedSnapshotCount++;
+                // The queued drain still owns _renderScheduled.
+            }
+        }
+    }
     CFAbsoluteTime cpuStart=CFAbsoluteTimeGetCurrent();
     NSMutableData *instances=_instanceScratch;[instances setLength:0];_atlasResetDuringBuild=NO;
     if(![self buildInstancesForSnapshot:snapshot data:instances]){dispatch_semaphore_signal(_inFlightSemaphore);[self fail:@"glyph atlas could not represent the current viewport" code:6];return;}

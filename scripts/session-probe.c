@@ -47,7 +47,12 @@ static int response(void){
 }
 static int sample(FILE *log,int lines){
     uint64_t start=now();
+#if CHANGING
+    static unsigned sequence;
+    for(int i=0;i<lines;i++)printf("tool output %010u \033[32mOK\033[m  abcdefghijklmnopqrstuvwxyz\r\n",sequence++);
+#else
     for(int i=0;i<lines;i++)fputs("tool output 0123456789 \033[32mOK\033[m  abcdefghijklmnopqrstuvwxyz\r\n",stdout);
+#endif
     fputs("\033[6n",stdout);fflush(stdout);
     if(!response()){fputs("timeout\n",log);fclose(log);return 0;}
     fprintf(log,"%llu\n",now()-start);
