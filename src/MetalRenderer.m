@@ -103,8 +103,9 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
     id<MTLDevice> _device;
     id<MTLCommandQueue> _commandQueue;
     id<MTLRenderPipelineState> _pipeline;
-    id<MTLBuffer> _instanceBuffers[3];
-    NSUInteger _nextInstanceBuffer;
+    // The render semaphore is held through GPU completion, so only
+    // one instance buffer can be in use at a time.
+    id<MTLBuffer> _instanceBuffer;
     NSMutableData *_instanceScratch;
     id<MTLTexture> _atlasTexture;
     id<MTLTexture> _colorAtlasTexture;
@@ -141,9 +142,10 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
     BOOL _validatePixels;
 #if TERMATICA_BENCHMARKS
     uint64_t _measuredGeneration;
-    double _measuredPresentation;
+    double _measuredPresentation,_measuredGPU;
 #endif
     NSValue *_asciiGlyphs[3][128];
+    TMetalGlyph _asciiMetrics[3][128];
     uint32_t _bmpGlyphKeys[3][256];
     NSValue *_bmpGlyphs[3][256];
     NSFont *_slotFonts[3];
@@ -165,14 +167,15 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
 #if TERMATICA_BENCHMARKS
 - (NSDictionary *)validationFrameCapture {@synchronized(_stateLock){if(!self.lastFramePixels.length)return @{};return @{@"pixels":self.lastFramePixels,@"width":@(self.lastFramePixelWidth),@"height":@(self.lastFramePixelHeight),@"bytesPerRow":@(self.lastFrameBytesPerRow),@"generation":@(self.lastPresentedGeneration),@"colorGlyphs":@(self.lastFrameColorGlyphCount),@"fallbackGlyphs":@(self.lastFrameFallbackGlyphCount)};}}
 - (NSDictionary *)cacheDiagnostics {__block NSDictionary *result=nil;dispatch_sync(_renderQueue,^{NSUInteger monoGPU=self->_atlasPageCount*TMetalAtlasSize*TMetalAtlasSize,colorGPU=self->_colorAtlasPageCount*TMetalColorAtlasSize*TMetalColorAtlasSize*4;result=@{@"glyphEntries":@(self->_glyphEntryCount),@"imageEntries":@(self->_imageTextures.count),@"imageBytes":@(self->_imageTextureBytes),@"imageBudget":@(TMetalImageCacheBudget),@"monoAtlasPages":@(self->_atlasPageCount),@"colorAtlasPages":@(self->_colorAtlasPageCount),@"monoAtlasGPUBytes":@(monoGPU),@"colorAtlasGPUBytes":@(colorGPU),@"atlasCPUBytes":@0,@"totalCacheBytes":@(monoGPU+colorGPU+self->_imageTextureBytes),@"colorAtlasAllocated":@(self->_colorAtlasTexture!=nil),@"imageEvictions":@(self->_imageEvictionCount),@"atlasResets":@(self->_atlasResetCount),@"memoryPurges":@(self->_memoryPurgeCount)};});return result?:@{};}
-- (double)benchmarkPresentationForGeneration:(uint64_t)generation {
-    @synchronized(_stateLock){return _measuredGeneration>=generation?_measuredPresentation:0;}
+- (double)benchmarkPresentationForGeneration:(uint64_t)generation gpuEnd:(double *)end {
+    @synchronized(_stateLock){if(_measuredGeneration<generation)return 0;*end=_measuredGPU;return _measuredPresentation;}
 }
+
 - (NSDictionary *)schedulerDiagnostics {@synchronized(_stateLock){return @{@"displayLinkActive":@NO,@"scheduler":@"queue-coalesced",@"pendingSnapshots":@(_pendingSnapshot?1:0),@"inFlightFrames":@(_inFlightFrameCount),@"maximumInFlightFrames":@(_maximumInFlightFrameCount),@"submittedFrames":@(_submittedFrameCount),@"coalescedSnapshots":@(_coalescedSnapshotCount),@"generationReversals":@(_generationReversalCount),@"lastAcceptedGeneration":@(_lastAcceptedGeneration),@"lastSubmittedGeneration":@(_lastSubmittedGeneration),@"lastSnapshotWaitMs":@(self.lastSnapshotWaitMilliseconds),@"lastCPUEncodeMs":@(self.lastCPUEncodeMilliseconds),@"lastGPUExecutionMs":@(self.lastGPUExecutionMilliseconds),@"lastGPUCompletionMs":@(self.lastGPUCompletionMilliseconds),@"lastPresentIntervalMs":@(self.lastPresentIntervalMilliseconds)};}}
 - (void)purgeCachesForValidation {dispatch_sync(_renderQueue,^{[self purgeResourceCachesForMemoryPressure];});}
 #endif
 
-- (instancetype)initWithHostView:(NSView *)view error:(NSError **)error {
+- (instancetype)initWithHostView:(NSView *)view immediate:(BOOL)immediate error:(NSError **)error {
     if(!(self=[super init]))return nil;
     _stateLock=[NSObject new];_glyphs=[NSMutableDictionary dictionary];_imageTextures=[NSMutableDictionary dictionary];_imageLRU=[NSMutableArray array];_inFlightSemaphore=dispatch_semaphore_create(1);
     if(getenv("TERMATICA_METAL_FORCE_FAILURE")){
@@ -217,7 +220,7 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
     dispatch_queue_attr_t renderAttributes=dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL_WITH_AUTORELEASE_POOL,QOS_CLASS_USER_INTERACTIVE,0);_renderQueue=dispatch_queue_create("com.termatica.metal-render",renderAttributes);dispatch_queue_set_specific(_renderQueue,TMetalRenderQueueKey,(__bridge void *)self,NULL);_instanceScratch=[NSMutableData dataWithCapacity:512u*1024u];
     _memoryPressureSource=dispatch_source_create(DISPATCH_SOURCE_TYPE_MEMORYPRESSURE,0,DISPATCH_MEMORYPRESSURE_WARN|DISPATCH_MEMORYPRESSURE_CRITICAL,_renderQueue);if(_memoryPressureSource){__weak typeof(self) weakSelf=self;dispatch_source_set_event_handler(_memoryPressureSource,^{[weakSelf purgeResourceCachesForMemoryPressure];});dispatch_resume(_memoryPressureSource);}
     _validatePixels=getenv("TERMATICA_METAL_VALIDATE_PIXELS")!=NULL;
-    _metalLayer=[CAMetalLayer layer];_metalLayer.device=_device;_metalLayer.pixelFormat=MTLPixelFormatBGRA8Unorm;_metalLayer.framebufferOnly=!_validatePixels;_metalLayer.maximumDrawableCount=2;_metalLayer.allowsNextDrawableTimeout=YES;_metalLayer.opaque=NO;_metalLayer.hidden=YES;
+    _metalLayer=[CAMetalLayer layer];_metalLayer.device=_device;_metalLayer.pixelFormat=MTLPixelFormatBGRA8Unorm;_metalLayer.framebufferOnly=!_validatePixels;_metalLayer.maximumDrawableCount=2;_metalLayer.displaySyncEnabled=!immediate;_metalLayer.allowsNextDrawableTimeout=YES;_metalLayer.opaque=NO;_metalLayer.hidden=YES;
     [view.layer addSublayer:_metalLayer];
     [self resetAtlas];
     return self;
@@ -252,7 +255,11 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
 }
 
 - (void)purgeResourceCachesForMemoryPressure {
-    if(_stopped)return;[self waitForAtlasSafety];id<MTLTexture> mono=[self newGlyphAtlasColor:NO pages:1];if(mono){_atlasTexture=mono;_atlasPageCount=1;}_colorAtlasTexture=nil;_colorAtlasPageCount=0;[self resetAtlas];[self removeAllImageTextures];
+    if(_stopped)return;
+    [self waitForAtlasSafety];
+    _instanceBuffer=nil;
+    _instanceScratch=[NSMutableData data];
+    id<MTLTexture> mono=[self newGlyphAtlasColor:NO pages:1];if(mono){_atlasTexture=mono;_atlasPageCount=1;}_colorAtlasTexture=nil;_colorAtlasPageCount=0;[self resetAtlas];[self removeAllImageTextures];
 #if TERMATICA_BENCHMARKS
     _memoryPurgeCount++;
 #endif
@@ -264,7 +271,11 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
     scale=MAX(1,scale);CGSize drawableSize=CGSizeMake(MAX(1,frame.size.width*scale),MAX(1,frame.size.height*scale));BOOL geometryChanged=!CGRectEqualToRect(_metalLayer.frame,frame)||!CGSizeEqualToSize(_metalLayer.drawableSize,drawableSize)||_metalLayer.contentsScale!=scale;[CATransaction begin];[CATransaction setDisableActions:YES];if(geometryChanged)_metalLayer.hidden=YES;_metalLayer.frame=frame;_metalLayer.contentsScale=scale;_metalLayer.drawableSize=drawableSize;[CATransaction commit];
 }
 
-- (void)requestImmediatePresentation {}
+- (void)setInteractivePresentation:(BOOL)interactive {
+    // Main-thread submissions only. No timer or display link while idle.
+    if(_metalLayer.displaySyncEnabled==interactive)
+        _metalLayer.displaySyncEnabled=!interactive;
+}
 
 - (BOOL)configureWithMetrics:(TRenderMetrics)metrics error:(NSError **)error {
     if(metrics.rows==0||metrics.columns==0||metrics.viewportWidth<=0||metrics.viewportHeight<=0){if(error)*error=[NSError errorWithDomain:@"TermaticaMetal" code:5 userInfo:@{NSLocalizedDescriptionKey:@"invalid render metrics"}];return NO;}
@@ -367,15 +378,44 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
             NSUInteger fontSlot=(cell.flags&TMetalBold)?1:((cell.flags&TMetalItalic)?2:0);
             NSFont *font=fonts[fontSlot];
             CGFloat cellX=left+x*cellWidth;if(TMetalAppendBlockElement(instances,cell.ch,cellX,top+y*cellHeight,cellWidth,cellHeight,scale,TMetalRGBA(fg,1))){if((cell.flags&TMetalUnderline)||links[index])TMetalAppendUnderline(instances,cellX,top+y*cellHeight+font.ascender-font.underlinePosition,cellWidth,MAX(1.0/scale,font.underlineThickness),MAX((uint8_t)1,underlines[index]),TMetalRGBA(fg,1));continue;}
-            NSString *text=TMetalCellString(snapshot,cell.ch);if(!text.length||[text isEqual:@" "])continue;
-            NSUInteger span=(cell.flags&TMetalWide)?2:1;NSValue *glyph=[self glyphForText:text font:font width:(NSUInteger)ceil(cellWidth*span) height:(NSUInteger)ceil(cellHeight) scale:scale slot:fontSlot];if(!glyph)return NO;
-            TMetalGlyph glyphInfo={0};[glyph getValue:&glyphInfo size:sizeof(glyphInfo)];CGRect uv=glyphInfo.uv;CGFloat glyphX=cellX+glyphInfo.offsetX,glyphY=top+y*cellHeight+glyphInfo.offsetY,glyphWidth=cellWidth*span;
+            NSUInteger span=(cell.flags&TMetalWide)?2:1;
+            TMetalGlyph glyphInfo={0};
+            if(cell.ch<128&&span==1&&_slotFonts[fontSlot]==font&&_asciiGlyphs[fontSlot][cell.ch]){
+                glyphInfo=_asciiMetrics[fontSlot][cell.ch];
+            }else{
+                NSString *text=TMetalCellString(snapshot,cell.ch);
+                if(!text.length||[text isEqual:@" "])continue;
+                NSValue *glyph=[self glyphForText:text font:font width:(NSUInteger)ceil(cellWidth*span)
+                                         height:(NSUInteger)ceil(cellHeight) scale:scale slot:fontSlot];
+                if(!glyph)return NO;
+                [glyph getValue:&glyphInfo size:sizeof(glyphInfo)];
+                if(cell.ch<128)_asciiMetrics[fontSlot][cell.ch]=glyphInfo;
+            }
+            CGRect uv=glyphInfo.uv;CGFloat glyphX=cellX+glyphInfo.offsetX,glyphY=top+y*cellHeight+glyphInfo.offsetY,glyphWidth=cellWidth*span;
             uint32_t glyphKind=glyphInfo.kind|(glyphInfo.page<<16);
-            if(glow>0&&glyphInfo.kind==1){uint32_t glowColor=TMetalRGBA(accent,MIN(0.45,glow*0.32));for(NSInteger oy=-1;oy<=1;oy++)for(NSInteger ox=-1;ox<=1;ox++)if(ox||oy)TMetalAppendQuad(instances,glyphX+ox,glyphY+oy,glyphInfo.width,glyphInfo.height,uv.origin.x,uv.origin.y,CGRectGetMaxX(uv),CGRectGetMaxY(uv),glowColor,glyphKind);}
 #if TERMATICA_BENCHMARKS
             if(glyphInfo.fallback)glyphKind|=0x100u;
 #endif
-            TMetalAppendQuad(instances,glyphX,glyphY,glyphInfo.width,glyphInfo.height,uv.origin.x,uv.origin.y,CGRectGetMaxX(uv),CGRectGetMaxY(uv),glyphInfo.kind==3?0xFFFFFFFFu:TMetalRGBA(fg,1),glyphKind);
+            TMetalInstance quad={{glyphX,glyphY},{glyphInfo.width,glyphInfo.height},
+                {uv.origin.x,uv.origin.y},{CGRectGetMaxX(uv),CGRectGetMaxY(uv)},
+                glyphInfo.kind==3?0xFFFFFFFFu:TMetalRGBA(fg,1),glyphKind};
+            if(glow>0&&glyphInfo.kind==1){
+                TMetalInstance group[9];
+                uint32_t color=TMetalRGBA(accent,MIN(0.45,glow*0.32));
+                int i=0;
+                for(int oy=-1;oy<=1;oy++)for(int ox=-1;ox<=1;ox++)if(ox||oy){
+                    group[i]=quad;
+                    group[i].origin+=(vector_float2){ox,oy};
+                    group[i].color=color;
+#if TERMATICA_BENCHMARKS
+                    // Count the base glyph only, not its eight shadows.
+                    group[i].kind&=~0x100u;
+#endif
+                    i++;
+                }
+                group[8]=quad;
+                [instances appendBytes:group length:sizeof(group)];
+            }else [instances appendBytes:&quad length:sizeof(quad)];
             if((cell.flags&TMetalUnderline)||links[index]){
                 CGFloat underlineY=top+y*cellHeight+font.ascender-font.underlinePosition;
                 TMetalAppendUnderline(instances,cellX,underlineY,glyphWidth,MAX(1.0/scale,font.underlineThickness),MAX((uint8_t)1,underlines[index]),TMetalRGBA(fg,1));
@@ -474,7 +514,13 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
 #if TERMATICA_BENCHMARKS
     NSUInteger colorGlyphCount=0,fallbackGlyphCount=0;if(_validatePixels){const TMetalInstance *builtInstances=instances.bytes;for(NSUInteger index=0;index<instances.length/sizeof(TMetalInstance);index++){colorGlyphCount+=(builtInstances[index].kind&0xFF)==3;fallbackGlyphCount+=(builtInstances[index].kind&0x100)!=0;}}
 #endif
-    NSUInteger bufferLength=MAX((NSUInteger)1,instances.length),slot=_nextInstanceBuffer++%3;id<MTLBuffer> buffer=_instanceBuffers[slot];if(!buffer||buffer.length<bufferLength){NSUInteger capacity=1;while(capacity<bufferLength&&capacity<=NSUIntegerMax/2)capacity<<=1;buffer=[_device newBufferWithLength:MAX(capacity,bufferLength) options:MTLResourceStorageModeShared];_instanceBuffers[slot]=buffer;}if(buffer&&instances.length)memcpy(buffer.contents,instances.bytes,instances.length);
+    NSUInteger bufferLength=MAX((NSUInteger)1,instances.length);
+    if(_instanceBuffer.length<bufferLength||_instanceBuffer.length>MAX(1024*1024,bufferLength*4)){
+        NSUInteger capacity=(bufferLength+65535)&~(NSUInteger)65535;
+        _instanceBuffer=[_device newBufferWithLength:capacity options:MTLResourceStorageModeShared];
+    }
+    id<MTLBuffer> buffer=_instanceBuffer;
+    if(buffer&&instances.length)memcpy(buffer.contents,instances.bytes,instances.length);
     id<MTLCommandBuffer> command=[_commandQueue commandBuffer];if(!buffer||!command){dispatch_semaphore_signal(_inFlightSemaphore);[self fail:@"Metal command allocation failed" code:8];return;}
     MTLRenderPassDescriptor *pass=[MTLRenderPassDescriptor renderPassDescriptor];pass.colorAttachments[0].texture=drawable.texture;pass.colorAttachments[0].loadAction=MTLLoadActionClear;pass.colorAttachments[0].storeAction=MTLStoreActionStore;pass.colorAttachments[0].clearColor=MTLClearColorMake(0,0,0,0);
     id<MTLRenderCommandEncoder> encoder=[command renderCommandEncoderWithDescriptor:pass];if(!encoder){dispatch_semaphore_signal(_inFlightSemaphore);[self fail:@"Metal command encoder failed" code:9];return;}
@@ -498,12 +544,14 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
                 if(frame.presentedTime>0&&generation>self->_measuredGeneration){
                     self->_measuredGeneration=generation;
                     self->_measuredPresentation=frame.presentedTime;
+                    self->_measuredGPU=command.GPUEndTime;
                 }
             }
         }];
     }
 #endif
-    [command presentDrawable:drawable];double cpuMilliseconds=(CFAbsoluteTimeGetCurrent()-cpuStart)*1000.0,commitTime=CFAbsoluteTimeGetCurrent();__weak typeof(self) weakSelf=self;
+    [command presentDrawable:drawable];
+    double cpuMilliseconds=(CFAbsoluteTimeGetCurrent()-cpuStart)*1000.0,commitTime=CFAbsoluteTimeGetCurrent();__weak typeof(self) weakSelf=self;
     @synchronized(_stateLock){if(generation<=_lastSubmittedGeneration)_generationReversalCount++;_lastSubmittedGeneration=MAX(_lastSubmittedGeneration,generation);_submittedFrameCount++;_inFlightFrameCount++;_maximumInFlightFrameCount=MAX(_maximumInFlightFrameCount,_inFlightFrameCount);self.lastSnapshotWaitMilliseconds=snapshotWaitMilliseconds;}
     [command addCompletedHandler:^(id<MTLCommandBuffer> completed){
         __strong typeof(weakSelf) self=weakSelf;if(!self)return;
@@ -529,10 +577,11 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
             @synchronized(self->_stateLock){
                 if(self->_stopped||revision!=self->_surfaceRevision)return;
             }
-            self->_metalLayer.hidden=NO;
+            if(self->_metalLayer.hidden)self->_metalLayer.hidden=NO;
         });
         dispatch_semaphore_signal(self->_inFlightSemaphore);
     }];@synchronized(_stateLock){_lastCommandBuffer=command;}[command commit];
+
 }
 
 - (void)drainSnapshots {

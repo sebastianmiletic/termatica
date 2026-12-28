@@ -45,6 +45,9 @@ static int response(void){
         }
     }
 }
+#ifndef BURST_LINES
+#define BURST_LINES 16
+#endif
 static int sample(FILE *log,int lines){
     uint64_t start=now();
 #if CHANGING
@@ -79,7 +82,7 @@ int main(int argc,char **argv){
     }
     for(int i=0;i<600;i++){
         uint64_t frame=now();
-        if(!sample(log,16))return 4;
+        if(!sample(log,BURST_LINES))return 4;
         uint64_t elapsed=now()-frame;
         if(elapsed<8300000)usleep((8300000-elapsed)/1000);
     }

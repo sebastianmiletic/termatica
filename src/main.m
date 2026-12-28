@@ -256,6 +256,7 @@ static NSArray<NSString *> *TStandardPaletteHex(void) {return @[@"#1B1D23",@"#E0
 @property NSString *blurMaterial;
 @property NSString *cursorStyle;
 @property NSString *renderer;
+@property BOOL adaptivePresentation, immediatePresentation, adaptiveOutput;
 @property NSDictionary *keybindings;
 @property NSString *themeName;
 @property NSColor *background;
@@ -302,7 +303,7 @@ static NSArray<NSString *> *TStandardPaletteHex(void) {return @[@"#1B1D23",@"#E0
     static NSDictionary *base;static dispatch_once_t once;dispatch_once(&once,^{
         NSString *json=@"{\"shell\":\"/bin/zsh\",\"shellArguments\":[\"-l\"],\"fontName\":\"SF Mono\",\"fontFeatures\":[],\"fontSize\":11,\"padding\":12,\"scrollback\":60000,\"theme\":\"ghost-glass\",\"themeOptions\":[\"ghost-glass\",\"green-screen\",\"terminal-default\",\"amber-crt\"],\"textColorMode\":\"ansi\","
         "\"plugins\":{\"hello\":\"off\",\"pi-bridge\":\"off\",\"editor-deck\":\"off\",\"vim-control\":\"off\",\"neovim-control\":\"off\",\"emacs-control\":\"off\",\"nano-control\":\"off\",\"micro-control\":\"off\",\"helix-control\":\"off\",\"hidden-path\":\"on\",\"hyprland-layout\":\"on\",\"unicode-rendering\":\"on\",\"osc-integration\":\"on\",\"borderless-window\":\"on\"},"
-        "\"appearance\":{\"backgroundOpacity\":\"theme\",\"windowOpacity\":0.90000000000000024,\"blur\":\"on\",\"blurMaterial\":\"hud\",\"glow\":\"theme\",\"scanlines\":\"theme\",\"vignette\":\"theme\",\"cursorStyle\":\"theme\",\"renderer\":\"appkit\"},"
+        "\"appearance\":{\"backgroundOpacity\":\"theme\",\"windowOpacity\":0.90000000000000024,\"blur\":\"on\",\"blurMaterial\":\"hud\",\"glow\":\"theme\",\"scanlines\":\"theme\",\"vignette\":\"theme\",\"cursorStyle\":\"theme\",\"renderer\":\"appkit\",\"metalPresentation\":\"adaptive\",\"adaptiveOutput\":\"on\"},"
         "\"colors\":{\"background\":\"theme\",\"foreground\":\"theme\",\"cursor\":\"theme\",\"accent\":\"theme\",\"panel\":\"theme\",\"muted\":\"theme\",\"selection\":\"theme\",\"palette\":\"theme\"},"
         "\"window\":{\"initialWidth\":580,\"initialHeight\":350,\"minimumWidth\":480,\"minimumHeight\":280,\"cornerRadius\":14,\"tileCornerRadius\":14,\"shadow\":\"off\"},"
         "\"tabs\":{\"railWidth\":34,\"animations\":\"on\",\"animationSpeed\":1.35,\"autoHide\":\"on\",\"hideDelay\":5,\"tileGap\":10,\"screenInset\":18,\"hyprlandBlur\":\"theme\",\"railMargin\":8,\"railCornerRadius\":11,\"buttonCornerRadius\":8,\"buttonFontSize\":11,\"buttonInset\":4,\"minimumHeight\":20,\"maximumHeight\":28,\"selectedOpacity\":0.22,\"hoverOpacity\":0.68,\"railOpacity\":0.96,\"railBlurOpacity\":0.26,\"edgeOpacity\":0.58,\"collapsedPeek\":7},"
@@ -372,6 +373,9 @@ static NSArray<NSString *> *TStandardPaletteHex(void) {return @[@"#1B1D23",@"#E0
     self.blurMaterial=[appearance[@"blurMaterial"] isKindOfClass:NSString.class]?appearance[@"blurMaterial"]:@"hud";
     self.glow=MAX(0,MIN(1,[appearance[@"glow"] doubleValue]));self.scanlines=MAX(0,MIN(1,[appearance[@"scanlines"] doubleValue]));self.vignette=MAX(0,MIN(1,[appearance[@"vignette"] doubleValue]));
     self.cursorStyle=[appearance[@"cursorStyle"] isKindOfClass:NSString.class]?appearance[@"cursorStyle"]:@"block";
+    self.adaptiveOutput=TConfigBool(appearance[@"adaptiveOutput"],YES);
+    self.immediatePresentation=[appearance[@"metalPresentation"] isEqual:@"immediate"];
+    self.adaptivePresentation=!self.immediatePresentation&&![appearance[@"metalPresentation"] isEqual:@"synchronized"];
     self.renderer=[@[@"appkit",@"metal"] containsObject:appearance[@"renderer"]]?appearance[@"renderer"]:@"appkit";
     NSMutableDictionary *bindings=[[[self defaults] objectForKey:@"keybindings"] mutableCopy];if([d[@"keybindings"] isKindOfClass:NSDictionary.class])[bindings addEntriesFromDictionary:d[@"keybindings"]];self.keybindings=bindings;
     NSDictionary *colorOverrides=[d[@"colors"] isKindOfClass:NSDictionary.class]?d[@"colors"]:@{};
@@ -626,7 +630,9 @@ static NSArray<NSDictionary *> *TUnifiedConfigSections(TConfig *config) {
         TSetting(@"Background opacity",@"appearance.backgroundOpacity",@"number-theme",nil,@0.08,@1,@0.05),TSetting(@"Window opacity",@"appearance.windowOpacity",@"number-theme",nil,@0.20,@1,@0.05),TSetting(@"Blur",@"appearance.blur",@"bool-theme",nil,nil,nil,nil),TSetting(@"Blur material",@"appearance.blurMaterial",@"option-theme",@[@"hud",@"popover",@"sidebar",@"menu",@"under-window"],nil,nil,nil),TSetting(@"Glow",@"appearance.glow",@"number-theme",nil,@0,@1,@0.05),TSetting(@"Scanlines",@"appearance.scanlines",@"number-theme",nil,@0,@1,@0.05),TSetting(@"Scanline spacing",@"terminalUI.scanlineSpacing",@"number",nil,@1,@16,@1),TSetting(@"Scanline thickness",@"terminalUI.scanlineThickness",@"number",nil,@1,@16,@1),TSetting(@"Vignette",@"appearance.vignette",@"number-theme",nil,@0,@1,@0.05),TSetting(@"Vignette layers",@"terminalUI.vignetteLayers",@"number",nil,@1,@24,@1),TSetting(@"Cursor style",@"appearance.cursorStyle",@"option-theme",@[@"block",@"bar",@"underline"],nil,nil,nil),TSetting(@"Cursor thickness",@"terminalUI.cursorThickness",@"number",nil,@1,@8,@1),TSetting(@"Block cursor opacity",@"terminalUI.cursorBlockOpacity",@"number",nil,@0.05,@1,@0.05),TSetting(@"Inactive cursor opacity",@"terminalUI.cursorInactiveOpacity",@"number",nil,@0.02,@1,@0.05)
       ]},
       @{@"title":@"PERFORMANCE",@"detail":@"renderer, memory and compatibility work",@"rows":@[
-        TSetting(@"Renderer",@"appearance.renderer",@"option",@[@"appkit",@"metal"],nil,nil,nil),TSetting(@"Scrollback lines",@"scrollback",@"number",nil,@100,@100000,@500),TSetting(@"Unicode rendering",@"plugins.unicode-rendering",@"bool",nil,nil,nil,nil),TSetting(@"OSC integration",@"plugins.osc-integration",@"bool",nil,nil,nil,nil)
+        TSetting(@"Renderer",@"appearance.renderer",@"option",@[@"appkit",@"metal"],nil,nil,nil),TSetting(@"Scrollback lines",@"scrollback",@"number",nil,@100,@100000,@500),TSetting(@"Unicode rendering",@"plugins.unicode-rendering",@"bool",nil,nil,nil,nil),TSetting(@"OSC integration",@"plugins.osc-integration",@"bool",nil,nil,nil,nil),
+        TSetting(@"Metal presentation",@"appearance.metalPresentation",@"option",@[@"adaptive",@"synchronized",@"immediate"],nil,nil,nil),
+        TSetting(@"Adaptive output",@"appearance.adaptiveOutput",@"bool",nil,nil,nil,nil)
       ]},
       @{@"title":@"TABS & TILING",@"detail":@"tabs, rail and Hyprland layout",@"rows":@[
         TSetting(@"Hyprland layout",@"plugins.hyprland-layout",@"bool",nil,nil,nil,nil),TSetting(@"Rail width",@"tabs.railWidth",@"number",nil,@20,@120,@1),TSetting(@"Auto hide rail",@"tabs.autoHide",@"bool",nil,nil,nil,nil),TSetting(@"Hide delay",@"tabs.hideDelay",@"number",nil,@1,@30,@1),TSetting(@"Tile gap",@"tabs.tileGap",@"number",nil,@0,@48,@1),TSetting(@"Screen inset",@"tabs.screenInset",@"number",nil,@0,@120,@1),TSetting(@"Hyprland blur",@"tabs.hyprlandBlur",@"bool-theme",nil,nil,nil,nil),TSetting(@"Rail margin",@"tabs.railMargin",@"number",nil,@0,@48,@1),TSetting(@"Rail corner radius",@"tabs.railCornerRadius",@"number",nil,@0,@48,@1),TSetting(@"Button corner radius",@"tabs.buttonCornerRadius",@"number",nil,@0,@32,@1),TSetting(@"Button font size",@"tabs.buttonFontSize",@"number",nil,@8,@28,@1),TSetting(@"Button inset",@"tabs.buttonInset",@"number",nil,@0,@16,@1),TSetting(@"Minimum item height",@"tabs.minimumHeight",@"number",nil,@12,@64,@1),TSetting(@"Maximum item height",@"tabs.maximumHeight",@"number",nil,@12,@96,@1),TSetting(@"Selected opacity",@"tabs.selectedOpacity",@"number",nil,@0,@1,@0.05),TSetting(@"Hover opacity",@"tabs.hoverOpacity",@"number",nil,@0,@1,@0.05),TSetting(@"Rail opacity",@"tabs.railOpacity",@"number",nil,@0,@1,@0.05),TSetting(@"Blur rail opacity",@"tabs.railBlurOpacity",@"number",nil,@0,@1,@0.05),TSetting(@"Edge opacity",@"tabs.edgeOpacity",@"number",nil,@0,@1,@0.05),TSetting(@"Collapsed rail peek",@"tabs.collapsedPeek",@"number",nil,@0,@24,@1)
@@ -1136,14 +1142,15 @@ static __weak TConfig *TLaunchingConfig;
 static int TLaunchingMaster=-1;
 static pid_t TLaunchingChild=-1;
 
-// Trailing default blanks are implicit. Single-color rows keep one 32-bit
-// scalar/flags word per occupied cell. Sparse color changes follow those
-// words at a fixed offset that stays valid when a resize truncates count.
+// Trailing default blanks are implicit. Plain Latin-1 cells need one byte,
+// other packed cells need a scalar/flags word. Sparse color runs follow
+// the aligned data at a fixed offset, even when a resize truncates count.
 typedef struct { uint32_t start,fg,bg; } THistoryColor;
 typedef struct {
     void *storage;
     uint32_t count,capacity,fg,bg;
-    uint32_t packedWidth,changes;
+    uint32_t packedWidth;
+    uint32_t changes:31, byteCells:1;
 } THistoryRow;
 
 static void TFreeHistory(THistoryRow *rows,NSUInteger capacity){
@@ -1192,6 +1199,8 @@ static void TFreeHistory(THistoryRow *rows,NSUInteger capacity){
     BOOL _freshLaunchAwaitingPrompt;
     NSInteger _historyOffset;
     NSUInteger _historyGeneration;
+    NSUInteger _submittedHistory, _bulkFrames, _lastScrollRows;
+    CFTimeInterval _lastScrollDuration;
     CGFloat _scrollAccumulator;
     NSFont *_font, *_boldFont, *_italicFont;
     CGFloat _cellWidth, _cellHeight;
@@ -1368,13 +1377,23 @@ static void TFreeHistory(THistoryRow *rows,NSUInteger capacity){
     if(!NSThread.isMainThread){__weak typeof(self) weakSelf=self;dispatch_async(dispatch_get_main_queue(),^{[weakSelf invalidateCursorPresentation];});return;}
     if(!_renderBackend){[super setNeedsDisplay:YES];return;}
     @synchronized(self){[self markDamageX:_cursorX y:_cursorY width:1 height:1];}
-    TRenderSnapshot *snapshot;@synchronized(self){snapshot=[self renderSnapshot];[self takeDamageRect];}if(_metalBackend)[_metalBackend requestImmediatePresentation];[self presentTerminalSnapshot:snapshot];
+    TRenderSnapshot *snapshot;@synchronized(self){snapshot=[self renderSnapshot];[self takeDamageRect];}[self presentTerminalSnapshot:snapshot];
 }
 - (void)updateIntelCursorOverlayForSnapshot:(TRenderSnapshot *)snapshot {
     if(!_intelCursorOverlay)return;if(!NSThread.isMainThread){__weak typeof(self) weakSelf=self;dispatch_async(dispatch_get_main_queue(),^{[weakSelf updateIntelCursorOverlayForSnapshot:snapshot];});return;}
     BOOL visible=!_metalBackend&&snapshot.isValid&&snapshot.cursorVisible&&self.activeTerminal&&self.window.isKeyWindow&&self.window.firstResponder==self;_intelCursorOverlayUpdates++;[CATransaction begin];[CATransaction setDisableActions:YES];if(!visible){_intelCursorOverlay.hidden=YES;[CATransaction commit];return;}NSRect frame=TCursorRect(snapshot);CGFloat scale=MAX((CGFloat)1,snapshot.metrics.scale),x0=round(NSMinX(frame)*scale)/scale,y0=round(NSMinY(frame)*scale)/scale,x1=round(NSMaxX(frame)*scale)/scale,y1=round(NSMaxY(frame)*scale)/scale;frame=NSMakeRect(x0,y0,MAX(1.0/scale,x1-x0),MAX(1.0/scale,y1-y0));NSString *style=snapshot.style[@"cursorStyle"]?:@"block";_intelCursorOverlay.frame=frame;_intelCursorOverlay.layer.backgroundColor=TColor([snapshot.style[@"cursor"] unsignedIntValue]).CGColor;_intelCursorOverlay.layer.opacity=[style isEqual:@"block"]?[snapshot.style[@"cursorBlockOpacity"] doubleValue]:0.96;_intelCursorOverlay.hidden=NO;[CATransaction commit];
 }
-- (void)presentTerminalSnapshot:(TRenderSnapshot *)snapshot {if(!snapshot.isValid||!_renderBackend)return;if(_metalBackend){_displaySnapshot=snapshot;[self updateIntelCursorOverlayForSnapshot:snapshot];}[_renderBackend presentSnapshot:snapshot];
+- (void)presentTerminalSnapshot:(TRenderSnapshot *)snapshot {
+    [self presentTerminalSnapshot:snapshot interactive:NO];
+}
+- (void)presentTerminalSnapshot:(TRenderSnapshot *)snapshot interactive:(BOOL)interactive {
+    if(!snapshot.isValid||!_renderBackend)return;
+    if(_metalBackend){
+        [_metalBackend setInteractivePresentation:self.config.immediatePresentation||(interactive&&self.config.adaptivePresentation)];
+        _displaySnapshot=snapshot;
+        [self updateIntelCursorOverlayForSnapshot:snapshot];
+    }
+    [_renderBackend presentSnapshot:snapshot];
     if(!_loggedFirstFrame){_loggedFirstFrame=YES;TLog(@"first terminal frame submitted");}
 }
 - (void)setActiveTerminal:(BOOL)activeTerminal {
@@ -1401,7 +1420,16 @@ static void TFreeHistory(THistoryRow *rows,NSUInteger capacity){
 - (void)unmarkText{_markedText=nil;[self updateIMEView];}
 - (NSArray<NSAttributedStringKey> *)validAttributesForMarkedText{return @[];}
 - (NSAttributedString *)attributedSubstringForProposedRange:(NSRange)range actualRange:(NSRangePointer)actual{return nil;}
-- (void)insertText:(id)value replacementRange:(NSRange)replacement{NSString *text=[value isKindOfClass:NSAttributedString.class]?[value string]:[value description];[self unmarkText];if(text.length){if(_kittyKeyboardFlags&8){NSString *points=(_kittyKeyboardFlags&16)?[self kittyTextCodepoints:text]:@"";[self sendString:points.length?[NSString stringWithFormat:@"\033[0;1;%@u",points]:@"\033[0;1u"];}else [self sendString:text];}_hasSelection=NO;[self setNeedsDisplay:YES];}
+// A PTY write does not itself change any cells. Submitting the old
+// screen here can put a full display cycle in front of the real echo.
+- (void)clearSelectionAfterInput {
+    @synchronized(self){
+        if(!_hasSelection)return;
+        _hasSelection=NO;
+    }
+    [self setNeedsDisplay:YES];
+}
+- (void)insertText:(id)value replacementRange:(NSRange)replacement{NSString *text=[value isKindOfClass:NSAttributedString.class]?[value string]:[value description];[self unmarkText];if(text.length){if(_kittyKeyboardFlags&8){NSString *points=(_kittyKeyboardFlags&16)?[self kittyTextCodepoints:text]:@"";[self sendString:points.length?[NSString stringWithFormat:@"\033[0;1;%@u",points]:@"\033[0;1u"];}else [self sendString:text];}[self clearSelectionAfterInput];}
 - (NSUInteger)characterIndexForPoint:(NSPoint)point{return NSNotFound;}
 - (NSRect)firstRectForCharacterRange:(NSRange)range actualRange:(NSRangePointer)actual{if(actual)*actual=range;NSRect cell=NSMakeRect(self.config.padding+self.leadingOverlayInset+_cursorX*_cellWidth,self.config.padding+self.topContentInset+_cursorY*_cellHeight,_cellWidth,_cellHeight);return [self.window convertRectToScreen:[self convertRect:cell toView:nil]];}
 - (void)doCommandBySelector:(SEL)selector{if(selector==@selector(insertNewline:))[self sendString:@"\r"];else if(selector==@selector(deleteBackward:))[self sendString:@"\x7f"];else if(selector==@selector(insertTab:))[self sendString:@"\t"];else [self.nextResponder tryToPerform:selector with:self];}
@@ -1412,6 +1440,13 @@ static void TFreeHistory(THistoryRow *rows,NSUInteger capacity){
 - (BOOL)acceptsFirstMouse:(NSEvent *)event {return YES;}
 - (BOOL)isFlipped { return YES; }
 - (BOOL)isOpaque { return NO; }
+// Metal owns its drawable. Avoid allocating a second, CPU-painted backing
+// store underneath it when AppKit invalidates a window or a tile.
+- (BOOL)wantsUpdateLayer {return _metalBackend!=nil;}
+- (void)updateLayer {
+    if(_metalBackend)self.layer.contents=nil;
+    else [super updateLayer];
+}
 - (void)viewDidMoveToWindow {[super viewDidMoveToWindow];if(_presentationReady&&self.window)[self recoverPresentationAfterLifecycleChange:@"view-window"];}
 - (void)viewDidChangeBackingProperties {[super viewDidChangeBackingProperties];[self recoverPresentationAfterLifecycleChange:@"view-backing-scale"];}
 - (void)recoverPresentationAfterLifecycleChange {[self recoverPresentationAfterLifecycleChange:@"manual"];}
@@ -1494,7 +1529,7 @@ static BOOL TLiveDamage(TRenderSnapshot *a,TRenderSnapshot *b,NSRange *columns){
     [_renderBackend shutdown];_renderBackend=nil;_metalBackend=nil;
     if([desired isEqual:@"metal"]&&!_metalFailed){
         self.wantsLayer=YES;
-        NSError *error=nil;TMetalRenderBackend *backend=[[TMetalRenderBackend alloc]initWithHostView:self error:&error];
+        NSError *error=nil;TMetalRenderBackend *backend=[[TMetalRenderBackend alloc]initWithHostView:self immediate:self.config.immediatePresentation error:&error];
         if(backend&&[backend configureWithMetrics:metrics error:&error]){
             __weak typeof(self) weakSelf=self;backend.failureHandler=^(NSError *failure){[weakSelf fallbackToAppKitForError:failure];};backend.redrawRequested=^{__strong typeof(weakSelf) self=weakSelf;if(!self)return;@synchronized(self){[self markAllDamage];}[self refreshTextView];};
             _metalBackend=backend;_renderBackend=backend;self.layer.contents=nil;[self markAllDamage];[self refreshTextView];TLog(@"renderer selected: metal");return;
@@ -1646,6 +1681,7 @@ static BOOL TLiveDamage(TRenderSnapshot *a,TRenderSnapshot *b,NSRange *columns){
             THistoryRow *row=&_historyRows[(_historyStart+i)%_historyCapacity];
             if(row->count<cols)continue;
             row->count=(uint32_t)cols;
+            if(row->byteCells)continue; // Cannot contain wide or styled cells.
             TCell last={0};
             if(row->packedWidth)memcpy(&last,(uint32_t *)row->storage+cols-1,4);
             else last=((TCell *)row->storage)[cols-1];
@@ -1655,12 +1691,13 @@ static BOOL TLiveDamage(TRenderSnapshot *a,TRenderSnapshot *b,NSRange *columns){
     _historyCols=cols;
     THistoryRow *row=&_historyRows[(_historyStart+_historyCount)%_historyCapacity];
     NSUInteger changes=0;
+    BOOL byteCells=cells[0].ch<=255&&!cells[0].flags;
     for(NSUInteger x=1;x<len;x++){
-        if(cells[x].fg!=cells[x-1].fg||cells[x].bg!=cells[x-1].bg){
-            if(++changes*sizeof(THistoryColor)>=len*(sizeof(TCell)-4))break;
-        }
+        byteCells&=cells[x].ch<=255&&!cells[x].flags;
+        changes+=cells[x].fg!=cells[x-1].fg||cells[x].bg!=cells[x-1].bg;
     }
-    size_t compact=len*4+changes*sizeof(THistoryColor);
+    NSUInteger wordsUsed=byteCells?(len+3)/4:len;
+    size_t compact=wordsUsed*sizeof(uint32_t)+changes*sizeof(THistoryColor);
     BOOL packed=compact<len*sizeof(TCell);
     size_t bytes=packed?compact:len*sizeof(TCell);
     if(bytes>row->capacity||row->capacity>MAX(256,bytes*4)){
@@ -1669,14 +1706,18 @@ static BOOL TLiveDamage(TRenderSnapshot *a,TRenderSnapshot *b,NSRange *columns){
         free(row->storage);row->storage=next;row->capacity=(uint32_t)bytes;
     }
     row->count=(uint32_t)len;
-    row->packedWidth=packed?(uint32_t)len:0;
+    row->packedWidth=packed?(uint32_t)wordsUsed:0;
+    row->byteCells=packed&&byteCells;
     row->changes=packed?(uint32_t)changes:0;
     if(packed){
         row->fg=cells[0].fg;row->bg=cells[0].bg;
         uint32_t *words=row->storage;
-        for(NSUInteger x=0;x<len;x++)memcpy(words+x,cells+x,4);
+        if(byteCells){
+            uint8_t *bytes=row->storage;
+            for(NSUInteger x=0;x<len;x++)bytes[x]=(uint8_t)cells[x].ch;
+        }else for(NSUInteger x=0;x<len;x++)memcpy(words+x,cells+x,4);
         if(changes){
-            THistoryColor *runs=(THistoryColor *)(words+len);
+            THistoryColor *runs=(THistoryColor *)(words+wordsUsed);
             for(NSUInteger x=1;x<len;x++){
                 if(cells[x].fg!=cells[x-1].fg||cells[x].bg!=cells[x-1].bg)
                     *runs++=(THistoryColor){(uint32_t)x,cells[x].fg,cells[x].bg};
@@ -2270,7 +2311,10 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
                 if(next<line->changes&&runs[next].start==i){
                     fg=runs[next].fg;bg=runs[next].bg;next++;
                 }
-                memcpy(cells+i,words+i,4);
+                if(line->byteCells){
+                    cells[i].ch=((const uint8_t *)words)[i];
+                    cells[i].flags=0;
+                }else memcpy(cells+i,words+i,4);
                 cells[i].fg=fg;cells[i].bg=bg;
             }
         }else if(n)memcpy(cells,line->storage,n*sizeof(TCell));
@@ -2390,6 +2434,13 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
     return p>=a&&p<=b;
 }
 - (NSString *)stringForCodepoint:(uint32_t)cp {if(cp>=TClusterBase){NSUInteger index=cp-TClusterBase;return index<_graphemes.count?_graphemes[index]:@"\uFFFD";}if(cp<=0xFFFF)return [NSString stringWithCharacters:(unichar[]){(unichar)(cp?:' ')} length:1];if(cp>0x10FFFF)return @"\uFFFD";uint32_t v=cp-0x10000;unichar pair[2]={(unichar)(0xD800+(v>>10)),(unichar)(0xDC00+(v&0x3FF))};return [NSString stringWithCharacters:pair length:2];}
+static double TBulkInterval(NSUInteger lines,CFTimeInterval duration){
+    if(duration<=0||duration>=0.15)return 0;
+    double rate=lines/duration;
+    if(rate>=1000)return 1.0/12;
+    if(rate>=400)return 1.0/30;
+    return 0;
+}
 - (void)refreshTextView {
     if(!NSThread.isMainThread){
         @synchronized(self){if(_synchronizedUpdates||_backgroundHidden||_refreshBlocked||_refreshEnqueued)return;_refreshEnqueued=YES;}
@@ -2409,6 +2460,14 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
     NSScreen *screen=self.window.screen?:NSScreen.mainScreen;
     NSInteger fps=MAX(60,screen.maximumFramesPerSecond);
     double interval=self.activeTerminal?1.0/fps:1.0/30;
+    // Base pacing on completed intervals, not on the size of the first
+    // PTY chunk after a frame. Isolated bursts retain the normal cadence.
+    @synchronized(self){
+        if(!self.config.adaptiveOutput||interactive||_alternateScreen||_historyOffset||now-_lastFrameTime>=0.15)
+            _bulkFrames=0;
+        else if(_bulkFrames>=3&&_historyGeneration!=_submittedHistory)
+            interval=MAX(interval,TBulkInterval(_lastScrollRows,_lastScrollDuration));
+    }
     double delay=interactive?0:MAX(0,interval-(now-_lastFrameTime));
     NSUInteger ticket=++_refreshTicket;
     _displayScheduled=YES;
@@ -2424,12 +2483,17 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
         @synchronized(self){
             if(self->_synchronizedUpdates||!self->_damageValid||!self->_renderBackend)return;
             snapshot=[self renderSnapshot];
+            self->_lastScrollDuration=CACurrentMediaTime()-self->_lastFrameTime;
+            self->_lastScrollRows=self->_historyGeneration-self->_submittedHistory;
+            BOOL bulk=!interactive&&!self->_alternateScreen&&!self->_historyOffset&&
+                TBulkInterval(self->_lastScrollRows,self->_lastScrollDuration)>0;
+            self->_bulkFrames=bulk?MIN(3,self->_bulkFrames+1):0;
+            self->_submittedHistory=self->_historyGeneration;
             [self takeDamageRect];
         }
         self->_lastFrameTime=CACurrentMediaTime();
         if(self->_inputTime>0){
             if(self->_lastFrameTime-self->_inputTime<0.1){
-                [self->_metalBackend requestImmediatePresentation];
                 TLog(@"key to next submission %.2f ms",(self->_lastFrameTime-self->_inputTime)*1000);
             }
             self->_inputTime=0;
@@ -2437,7 +2501,7 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
         if(!interactive&&TLiveDamage(self->_displaySnapshot,snapshot,NULL))
             self->_displaySnapshot=snapshot;
         else{
-            [self presentTerminalSnapshot:snapshot];
+            [self presentTerminalSnapshot:snapshot interactive:interactive&&!snapshot.fullDamage&&snapshot.damagedRows.length<=2];
             // Complete small echoes in the current run-loop iteration.
             if(interactive&&!self->_metalBackend&&!snapshot.fullDamage&&
                snapshot.damagedRows.length<=2&&self.window.isVisible)
@@ -2531,12 +2595,12 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
 #endif
 }
 #if TERMATICA_BENCHMARKS
-- (double)benchmarkEchoTimeAtColumn:(NSUInteger)column {
+- (double)benchmarkEchoTimeAtColumn:(NSUInteger)column gpuEnd:(double *)end {
     TRenderSnapshot *frame=_displaySnapshot;
     if(!frame||column>=frame.metrics.columns||[frame cellsForRow:0][column].ch!=(column?'x':'>'))return 0;
     if(_metalBackend){
         if(_echoColumn!=column+1){_echoColumn=column+1;_echoGeneration=frame.generation;}
-        return [_metalBackend benchmarkPresentationForGeneration:_echoGeneration];
+        return [_metalBackend benchmarkPresentationForGeneration:_echoGeneration gpuEnd:end];
     }
     return _drawnGeneration>=frame.generation?_drawnTime:0;
 }
@@ -2625,7 +2689,14 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
 - (void)updateTrackingAreas {[super updateTrackingAreas];if(_terminalMouseTrackingArea)[self removeTrackingArea:_terminalMouseTrackingArea];_terminalMouseTrackingArea=[[NSTrackingArea alloc]initWithRect:self.bounds options:NSTrackingMouseMoved|NSTrackingActiveInKeyWindow|NSTrackingInVisibleRect owner:self userInfo:nil];[self addTrackingArea:_terminalMouseTrackingArea];}
 - (void)scrollByLines:(NSInteger)lines {
     @synchronized(self) {
-    if(!lines)return;NSInteger previous=_historyOffset;_historyOffset=MAX(0,MIN((NSInteger)_historyCount,_historyOffset+lines));if(previous!=_historyOffset){[self markAllDamage];TLog(@"scrollback %ld/%lu",(long)_historyOffset,(unsigned long)_historyCount);[self setNeedsDisplay:YES];}
+    if(!lines)return;
+    _bulkFrames=0;
+    if(_displayScheduled){
+        _refreshTicket++;
+        _displayScheduled=_refreshBlocked=_urgentFramePending=NO;
+        [self refreshTextView];
+    }
+    NSInteger previous=_historyOffset;_historyOffset=MAX(0,MIN((NSInteger)_historyCount,_historyOffset+lines));if(previous!=_historyOffset){[self markAllDamage];TLog(@"scrollback %ld/%lu",(long)_historyOffset,(unsigned long)_historyCount);[self setNeedsDisplay:YES];}
     }
 }
 - (void)jumpToPromptDirection:(NSInteger)direction {
@@ -2737,16 +2808,16 @@ static inline NSUInteger TCachedUnicodeWidth(uint32_t cp,uint32_t *keys,uint8_t 
     NSString *s=nil; unsigned short k=e.keyCode;NSEventModifierFlags mods=e.modifierFlags&NSEventModifierFlagDeviceIndependentFlagsMask;NSInteger modifier=[self kittyModifierForFlags:mods];NSUInteger eventType=e.isARepeat&&(_kittyKeyboardFlags&2)?2:1;
     if((mods&NSEventModifierFlagShift)&&!(mods&(NSEventModifierFlagCommand|NSEventModifierFlagOption|NSEventModifierFlagControl))){if(k==116){[self scrollByLines:MAX(1,(NSInteger)_rows-1)];return;}if(k==121){[self scrollByLines:-MAX(1,(NSInteger)_rows-1)];return;}if(k==115){[self scrollByLines:(NSInteger)_historyCount];return;}if(k==119){[self scrollByLines:-(NSInteger)_historyCount];return;}}
     if(_historyOffset){_historyOffset=0;[self setNeedsDisplay:YES];}
-    if(_kittyKeyboardFlags&8){[self sendString:[self kittySequenceForEvent:e eventType:eventType code:0]];_hasSelection=NO;[self setNeedsDisplay:YES];return;}
-    if((_kittyKeyboardFlags&1)&&(k==53||(mods&(NSEventModifierFlagOption|NSEventModifierFlagControl)))){[self sendString:[self kittySequenceForEvent:e eventType:eventType code:0]];_hasSelection=NO;[self setNeedsDisplay:YES];return;}
-    if(_modifyOtherKeys>=2&&modifier>1){uint32_t code=[self firstScalar:e.charactersIgnoringModifiers];if(code&&code>=32){[self sendString:[NSString stringWithFormat:@"\033[27;%ld;%u~",(long)modifier,code]];_hasSelection=NO;[self setNeedsDisplay:YES];return;}}
+    if(_kittyKeyboardFlags&8){[self sendString:[self kittySequenceForEvent:e eventType:eventType code:0]];[self clearSelectionAfterInput];return;}
+    if((_kittyKeyboardFlags&1)&&(k==53||(mods&(NSEventModifierFlagOption|NSEventModifierFlagControl)))){[self sendString:[self kittySequenceForEvent:e eventType:eventType code:0]];[self clearSelectionAfterInput];return;}
+    if(_modifyOtherKeys>=2&&modifier>1){uint32_t code=[self firstScalar:e.charactersIgnoringModifiers];if(code&&code>=32){[self sendString:[NSString stringWithFormat:@"\033[27;%ld;%u~",(long)modifier,code]];[self clearSelectionAfterInput];return;}}
     if(mods==NSEventModifierFlagOption){if(k==123)s=@"\033b";else if(k==124)s=@"\033f";else if(k==51)s=@"\033\x7f";}
-    NSString *functional=s?nil:[self functionalKeySequenceForKeyCode:k modifier:modifier];if(functional){[self sendString:functional];_hasSelection=NO;[self setNeedsDisplay:YES];return;}
+    NSString *functional=s?nil:[self functionalKeySequenceForKeyCode:k modifier:modifier];if(functional){[self sendString:functional];[self clearSelectionAfterInput];return;}
     if(!s&&(k==36||k==76))s=@"\r";else if(!s&&k==51)s=@"\x7f";else if(!s&&k==53)s=@"\x1b";else if(!s&&k==48)s=(mods&NSEventModifierFlagShift)?@"\x1b[Z":@"\t";
     else if(!s&&(mods&NSEventModifierFlagControl)){NSString *c=e.charactersIgnoringModifiers.lowercaseString;if(c.length){unichar ch=[c characterAtIndex:0];uint8_t b=0;if(ch>='a'&&ch<='z')b=(uint8_t)(ch-'a'+1);else if(ch==' '||ch=='@')b=0;else if(ch=='[')b=27;else if(ch=='\\')b=28;else if(ch==']')b=29;else if(ch=='^')b=30;else if(ch=='_')b=31;else if(ch=='?')b=127;else b=255;if(b!=255){[self sendBytes:&b length:1];return;}}}
     else if(!s&&!(mods&(NSEventModifierFlagCommand|NSEventModifierFlagControl|NSEventModifierFlagOption))){[self interpretKeyEvents:@[e]];return;}
     else if(!s){s=(mods&NSEventModifierFlagOption)?e.charactersIgnoringModifiers:e.characters;if((mods&NSEventModifierFlagOption)&&s.length)s=[@"\x1b" stringByAppendingString:s];}
-    if(s.length)[self sendString:s];_hasSelection=NO;[self setNeedsDisplay:YES];
+    if(s.length)[self sendString:s];[self clearSelectionAfterInput];
 }
 - (void)keyUp:(NSEvent *)e {
     if(!(_kittyKeyboardFlags&2))return;NSEventModifierFlags mods=e.modifierFlags&NSEventModifierFlagDeviceIndependentFlagsMask;uint32_t functional=[self kittyCodeForKey:e.keyCode];BOOL c0=e.keyCode==36||e.keyCode==76||e.keyCode==48||e.keyCode==51;if(!(_kittyKeyboardFlags&8)&&(c0||(!functional&&!((_kittyKeyboardFlags&1)&&(e.keyCode==53||(mods&(NSEventModifierFlagOption|NSEventModifierFlagControl)))))))return;[self sendString:[self kittySequenceForEvent:e eventType:3 code:functional]];
@@ -3684,6 +3755,8 @@ static void TApplyMenuShortcut(NSMenuItem *item,NSString *spec) {if(!spec.length
 static double TPercentile(double *values,NSUInteger count,double percentile);
 static BOOL TWaitForMetalGeneration(TTerminalView *terminal,uint64_t generation,NSTimeInterval seconds);
 static int TRunTerminalSelfTest(void) {
+    if(TBulkInterval(100,0.2)||TBulkInterval(2,0.02)||
+       TBulkInterval(10,0.02)!=1.0/30||TBulkInterval(40,0.02)!=1.0/12)return 250;
     [TApplication sharedApplication];
     @autoreleasepool{
         TConfig *small=[TConfig new];small.renderer=@"appkit";small.scrollback=100;
@@ -3701,6 +3774,12 @@ static int TRunTerminalSelfTest(void) {
                 if(!(line[0].flags&TBold)||line[2].ch!='c'||line[3].ch!=' ')return 243;
             }else if(line[3].ch!='R'||line[3].fg==line[0].fg)return 244;
         }
+        for(int n=0;n<125;n++)
+            [ring consumeData:[@"\r\n01234\033[32mé\033[m6789" dataUsingEncoding:NSUTF8StringEncoding]];
+        NSData *latinHold=nil;
+        const TCell *latin=[ring lineAtDocumentIndex:6 temporary:&latinHold];
+        if(!latin||latin[5].ch!=0xe9||latin[5].flags||latin[5].fg==latin[6].fg||
+           latin[9].ch!='9'||latin[10].ch!=' ')return 251;
         [ring consumeData:[@"\033[3J" dataUsingEncoding:NSUTF8StringEncoding]];
         if(ring.renderSnapshot.historyCount)return 245;
         [ring consumeData:[@"\033[2J\033[Habc" dataUsingEncoding:NSUTF8StringEncoding]];
@@ -4445,23 +4524,29 @@ static int TRunKeyBenchmark(NSString *renderer){
     if(![view.diagnosticState[@"renderer"] isEqual:renderer]||![view startShell])return 83;
     [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.35]];
     [view presentFrameForBenchmark];
-    double times[60];
+    NSInteger maxHz=window.screen.maximumFramesPerSecond?:NSScreen.mainScreen.maximumFramesPerSecond;
+    double times[60],gpu[60],display[60];
+    NSUInteger matched=0;
     int rc=0;
     for(NSUInteger i=0;i<=60;i++){
         NSEvent *event=[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:CACurrentMediaTime() windowNumber:window.windowNumber context:nil characters:@"x" charactersIgnoringModifiers:@"x" isARepeat:NO keyCode:7];
         double start=CACurrentMediaTime();
         if(i)[view keyDown:event];
         double minimum=i?start:0.000001;
-        double presented=0;
+        double presented=0,gpuEnd=0;
         do {
             [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];
-            presented=[view benchmarkEchoTimeAtColumn:i];
+            presented=[view benchmarkEchoTimeAtColumn:i gpuEnd:&gpuEnd];
         }while(presented<minimum&&CACurrentMediaTime()-start<4);
         if(presented<minimum){
             fprintf(stderr,"No matching %s presentation at %lu\n",renderer.UTF8String,(unsigned long)i);
             rc=84;break;
         }
         if(i)times[i-1]=(presented-start)*1000;
+        if(i&&metal&&gpuEnd>=start&&gpuEnd<=presented){
+            gpu[matched]=(gpuEnd-start)*1000;
+            display[matched++]=(presented-gpuEnd)*1000;
+        }
         [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.025]];
     }
     [view stopShellTerminating:YES];[window close];
@@ -4470,6 +4555,17 @@ static int TRunKeyBenchmark(NSString *renderer){
         @"endpoint":metal?@"CAMetalDrawable.presentedTime":@"end of drawRect",
         @"p50_ms":@(TPercentile(times,60,.50)),@"p95_ms":@(TPercentile(times,60,.95)),
         @"p99_ms":@(TPercentile(times,60,.99))};
+    if(metal){
+        NSMutableDictionary *stages=[result mutableCopy];
+        stages[@"gpu_samples"]=@(matched);
+        stages[@"presentation"]=config.immediatePresentation?@"immediate":(config.adaptivePresentation?@"adaptive":@"synchronized");
+        stages[@"max_display_hz"]=@(maxHz);
+        if(matched){
+            stages[@"key_to_gpu_end_p50_ms"]=@(TPercentile(gpu,matched,.50));
+            stages[@"gpu_end_to_present_p50_ms"]=@(TPercentile(display,matched,.50));
+        }
+        result=stages;
+    }
     TWriteBenchmarkJSON([NSJSONSerialization dataWithJSONObject:result options:0 error:nil]);
     return 0;
 }

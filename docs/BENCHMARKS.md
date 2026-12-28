@@ -4,6 +4,13 @@ This document reports measured results, the commands that produced them, and
 the limits of those measurements. It does not infer terminal compatibility or
 visual quality from throughput alone.
 
+## 1.19.0 measurements
+
+[Adaptive rendering and input](../benchmarks/2026-12-29-v1.19.0) compares 1.18 and 1.19.
+Pass `--changing --full-history` to the session probe for 60,600 numbered lines.
+The immediate and one-second memory samples are reported separately.
+The Metal key test also records GPU completion relative to the key and presentation.
+
 ## 1.18.0 measurements
 
 [AppKit and Metal](../benchmarks/2026-12-28-v1.18.0) covers repeated and changing output, process energy, memory and PTY echo timing.

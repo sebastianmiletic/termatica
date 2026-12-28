@@ -14,6 +14,7 @@ parser.add_argument("output", type=Path)
 parser.add_argument("--app", type=Path, default=Path("build/Termatica.app"))
 parser.add_argument("--baseline", type=Path)
 parser.add_argument("--rounds", type=int, default=3)
+parser.add_argument("--full-history",action="store_true",help="send 60,600 lines to fill the default history ring")
 parser.add_argument("--changing",action="store_true",help="number every line to force visible scrolling")
 parser.add_argument("--renderer", choices=["appkit","metal"], default="appkit")
 parser.add_argument("--only", nargs="+")
@@ -122,6 +123,11 @@ def measure(name,folder):
                 time.sleep(.01)
             else:raise RuntimeError(f"{name} failed to acknowledge all cursor reports")
             c=stats(pid)
+            # Preserve the immediate measurement and report the footprint
+            # after presentation and transient graphics resources settle.
+            time.sleep(1)
+            out["settled_mib"]=stats(pid)[2]/1048576
+            out["lines"]=60600 if args.full_history else 9600
             samples=list(map(int,data[1:-1]))
             assert len(samples)==700
             out.update(active=cost(b,c),loaded_mib=c[2]/1048576,
@@ -153,7 +159,7 @@ records=[]
 failed=False
 with tempfile.TemporaryDirectory(dir="/tmp") as root:
     probe=Path(root)/"probe"
-    sp.run(["clang","-O2","-Wall",f"-DCHANGING={int(args.changing)}",Path(__file__).with_name("session-probe.c"),"-o",probe],check=True)
+    sp.run(["clang","-O2","-Wall",f"-DCHANGING={int(args.changing)}",f"-DBURST_LINES={101 if args.full_history else 16}",Path(__file__).with_name("session-probe.c"),"-o",probe],check=True)
     sp.check_output([probe])  # Exclude first execution of the freshly compiled probe.
     for i in range(args.rounds):
         for name in names[i%len(names):]+names[:i%len(names)]:

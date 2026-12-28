@@ -41,11 +41,19 @@ AppKit is the default. For sustained scrolling on Apple Silicon, try
 Metal with `t c set appearance.renderer metal`. Switch back with
 `t c set appearance.renderer appkit`.
 
-In [1.18.0 session tests](benchmarks/2026-12-28-v1.18.0) on one M4 Mac,
-Metal used 117.6 MiB during changing output and AppKit used 184.5 MiB.
-AppKit used slightly less memory at idle in those runs. Keyboard timing
-ends at different stages for each renderer, so it cannot tell us which
-shows a keystroke sooner.
+[1.19 measurements](benchmarks/2026-12-29-v1.19.0) cover power,
+memory and key echoes on an M4 Mac. Metal can present small keyboard
+updates without vertical sync. Choose a mode with
+`t c set appearance.metalPresentation adaptive`.
+
+| Metal mode | Behavior |
+|---|---|
+| `adaptive` | Default. Skip sync for small keyboard echoes. |
+| `synchronized` | Keep vertical sync on to avoid tearing. |
+| `immediate` | Disable vertical sync for every frame. Scrolling may tear. |
+
+Both renderers reduce redraws during sustained log floods. To keep
+the regular frame rate, run `t c set appearance.adaptiveOutput off`.
 
 ## Performance
 

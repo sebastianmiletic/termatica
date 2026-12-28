@@ -13,14 +13,14 @@
 @property(nonatomic,readonly) double lastSnapshotWaitMilliseconds;
 @property(nonatomic,readonly) double lastGPUCompletionMilliseconds;
 @property(nonatomic,readonly) double lastPresentIntervalMilliseconds;
-- (instancetype)initWithHostView:(NSView *)view error:(NSError **)error;
+- (instancetype)initWithHostView:(NSView *)view immediate:(BOOL)immediate error:(NSError **)error;
 - (void)setPresentationFrame:(CGRect)frame scale:(CGFloat)scale;
-- (void)requestImmediatePresentation;
+- (void)setInteractivePresentation:(BOOL)interactive;
 #if TERMATICA_BENCHMARKS
 - (NSDictionary *)validationFrameCapture;
 - (NSDictionary *)cacheDiagnostics;
 - (NSDictionary *)schedulerDiagnostics;
-- (double)benchmarkPresentationForGeneration:(uint64_t)generation;
+- (double)benchmarkPresentationForGeneration:(uint64_t)generation gpuEnd:(double *)end;
 - (void)purgeCachesForValidation;
 #endif
 @end

@@ -1,0 +1,134 @@
+[
+  {
+    "name": "baseline",
+    "round": 1,
+    "p50_ms": 0.25854166597127914,
+    "renderer": "appkit",
+    "samples": 60,
+    "endpoint": "end of drawRect",
+    "p99_ms": 26.003416627645493,
+    "p95_ms": 0.4903333028778434
+  },
+  {
+    "name": "termatica",
+    "round": 1,
+    "p50_ms": 0.25154167087748647,
+    "renderer": "appkit",
+    "samples": 60,
+    "endpoint": "end of drawRect",
+    "p99_ms": 25.950791663490236,
+    "p95_ms": 0.4044999950565398
+  },
+  {
+    "name": "termatica",
+    "round": 2,
+    "p50_ms": 0.2509583136998117,
+    "renderer": "appkit",
+    "samples": 60,
+    "endpoint": "end of drawRect",
+    "p99_ms": 24.596916686277837,
+    "p95_ms": 0.4595416830852628
+  },
+  {
+    "name": "baseline",
+    "round": 2,
+    "p50_ms": 0.26795832673087716,
+    "renderer": "appkit",
+    "samples": 60,
+    "endpoint": "end of drawRect",
+    "p99_ms": 25.1683333190158,
+    "p95_ms": 0.6702916580252349
+  },
+  {
+    "name": "baseline",
+    "round": 3,
+    "p50_ms": 0.2607916831038892,
+    "renderer": "appkit",
+    "samples": 60,
+    "endpoint": "end of drawRect",
+    "p99_ms": 27.435249998234212,
+    "p95_ms": 0.49629167187958956
+  },
+  {
+    "name": "termatica",
+    "round": 3,
+    "p50_ms": 0.2499166876077652,
+    "renderer": "appkit",
+    "samples": 60,
+    "endpoint": "end of drawRect",
+    "p99_ms": 24.442791647743434,
+    "p95_ms": 0.4593750345520675
+  },
+  {
+    "name": "baseline",
+    "round": 1,
+    "p50_ms": 39.26604165462777,
+    "renderer": "metal",
+    "samples": 60,
+    "endpoint": "CAMetalDrawable.presentedTime",
+    "p99_ms": 56.185333349276334,
+    "p95_ms": 40.448708343319595
+  },
+  {
+    "name": "termatica",
+    "round": 1,
+    "p50_ms": 20.376791653688997,
+    "gpu_samples": 60,
+    "p99_ms": 56.20929168071598,
+    "samples": 60,
+    "p95_ms": 40.111458336468786,
+    "key_to_gpu_end_p50_ms": 0.8492082706652582,
+    "gpu_end_to_present_p50_ms": 19.472208397928625,
+    "renderer": "metal",
+    "endpoint": "CAMetalDrawable.presentedTime",
+    "max_display_hz": 60
+  },
+  {
+    "name": "termatica",
+    "round": 2,
+    "p50_ms": 20.220750011503696,
+    "gpu_samples": 60,
+    "p99_ms": 40.25924997404218,
+    "samples": 60,
+    "p95_ms": 24.30666668806225,
+    "key_to_gpu_end_p50_ms": 0.8770832791924477,
+    "gpu_end_to_present_p50_ms": 19.071458373218775,
+    "renderer": "metal",
+    "endpoint": "CAMetalDrawable.presentedTime",
+    "max_display_hz": 60
+  },
+  {
+    "name": "baseline",
+    "round": 2,
+    "p50_ms": 39.55020831199363,
+    "renderer": "metal",
+    "samples": 60,
+    "endpoint": "CAMetalDrawable.presentedTime",
+    "p99_ms": 56.22254166519269,
+    "p95_ms": 40.881208318751305
+  },
+  {
+    "name": "baseline",
+    "round": 3,
+    "p50_ms": 39.53270829515532,
+    "renderer": "metal",
+    "samples": 60,
+    "endpoint": "CAMetalDrawable.presentedTime",
+    "p99_ms": 56.20220833225176,
+    "p95_ms": 40.08029168471694
+  },
+  {
+    "name": "termatica",
+    "round": 3,
+    "p50_ms": 21.80362498620525,
+    "gpu_samples": 60,
+    "p99_ms": 56.22354167280719,
+    "samples": 60,
+    "p95_ms": 39.52950000530109,
+    "key_to_gpu_end_p50_ms": 0.9039166034199297,
+    "gpu_end_to_present_p50_ms": 20.84800007287413,
+    "renderer": "metal",
+    "endpoint": "CAMetalDrawable.presentedTime",
+    "max_display_hz": 60
+  }
+]

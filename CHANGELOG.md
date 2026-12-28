@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.19.0
+
+- Send keys without drawing the previous screen before the PTY echoes them.
+- Allow small Metal keyboard updates to present without vertical sync. The Performance settings also offer synchronized and immediate modes.
+- Adapt the redraw rate to sustained scrolling output. Users can disable adaptive output in Performance.
+- Pack plain Latin-1 scrollback into one byte per character plus color changes. Preserve wide cells and style flags on the full-width path.
+- Reuse one Metal instance buffer, cache ASCII glyph metrics and batch glow geometry.
+- [Measure scrolling power, full history and keyboard presentation](benchmarks/2026-12-29-v1.19.0).
+
 ## 1.18.0
 
 - Pack color changes in scrollback when this requires less memory than storing full cells.

@@ -17,6 +17,15 @@ def summarize(records):
     columns = ["start_ms", "idle_mib", "loaded_mib", "idle.cpu_percent",
                "active.cpu_percent", "idle.process_mw", "active.process_mw",
                "reply_p95_ms", "scroll_reply_p95_ms"]
+    if any("settled_mib" in r for r in records):
+        if any("settled_mib" not in r or "lines" not in r for r in records):
+            raise ValueError("incomplete footprint measurements")
+        if len({r["lines"] for r in records})!=1:
+            raise ValueError("cannot combine different output volumes")
+        columns.insert(3,"settled_mib")
+    terms=[r for r in records if r["name"] in ("termatica","baseline")]
+    if len({(r.get("renderer"),r.get("changing")) for r in terms})>1:
+        raise ValueError("cannot combine different renderers or workloads")
     print("\t".join(["name", "rounds", *columns, "frame_ms"]))
     rounds = set(range(1, max(d["round"] for d in records) + 1))
     for name in sorted({d["name"] for d in records}):
