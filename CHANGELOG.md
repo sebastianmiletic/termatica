@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.19.1
+
+- Prepare the five enabled built-ins before starting the first shell and window, so tiling, the borderless window and the prompt work on first launch.
+- Match the maintained profile's 0.30-second launch duration and retain its legacy vertical-tab entry.
+- Test startup with an empty extensions directory and check the prompt script from inside the first shell.
+
 ## 1.19.0
 
 - Send keys without drawing the previous screen before the PTY echoes them.

@@ -308,8 +308,8 @@ static NSArray<NSString *> *TStandardPaletteHex(void) {return @[@"#1B1D23",@"#E0
         "\"window\":{\"initialWidth\":580,\"initialHeight\":350,\"minimumWidth\":480,\"minimumHeight\":280,\"cornerRadius\":14,\"tileCornerRadius\":14,\"shadow\":\"off\"},"
         "\"tabs\":{\"railWidth\":34,\"animations\":\"on\",\"animationSpeed\":1.35,\"autoHide\":\"on\",\"hideDelay\":5,\"tileGap\":10,\"screenInset\":18,\"hyprlandBlur\":\"theme\",\"railMargin\":8,\"railCornerRadius\":11,\"buttonCornerRadius\":8,\"buttonFontSize\":11,\"buttonInset\":4,\"minimumHeight\":20,\"maximumHeight\":28,\"selectedOpacity\":0.22,\"hoverOpacity\":0.68,\"railOpacity\":0.96,\"railBlurOpacity\":0.26,\"edgeOpacity\":0.58,\"collapsedPeek\":7},"
         "\"terminalUI\":{\"cursorThickness\":2,\"cursorBlockOpacity\":0.42,\"cursorInactiveOpacity\":0.20,\"scrollbarWidth\":2.5,\"scrollbarMargin\":5,\"scrollbarMinimumThumb\":24,\"scrollbarOpacity\":0.42,\"scanlineSpacing\":4,\"scanlineThickness\":1,\"vignetteLayers\":6,\"searchWidth\":340,\"searchHeight\":28,\"searchCornerRadius\":6},"
-        "\"motion\":{\"launchAnimations\":true,\"tabAnimations\":true,\"splitAnimations\":true,\"launchDuration\":0.10,\"terminalDuration\":0.18,\"layoutDuration\":0.12},\"system\":{\"pasteProtection\":\"off\",\"secureKeyboard\":\"on\",\"shellIntegration\":\"on\",\"clipboardRead\":\"ask\",\"clipboardWrite\":\"allow\",\"bellStyle\":\"sound\"},\"updates\":{\"checkOnLaunch\":\"on\",\"repository\":\"sebastianmiletic/termatica\"},"
-        "\"keybindings\":{\"openConfig\":\"cmd+,\",\"newWindow\":\"cmd+n\",\"newTab\":\"cmd+t\",\"closeTab\":\"cmd+w\",\"clearTerminal\":\"cmd+k\",\"searchScrollback\":\"cmd+shift+f\",\"splitHorizontal\":\"cmd+d\",\"splitVertical\":\"cmd+shift+d\",\"nextSplit\":\"cmd+]\",\"previousSplit\":\"cmd+[\",\"previousPrompt\":\"cmd+shift+p\",\"nextPrompt\":\"cmd+option+p\",\"reload\":\"cmd+r\",\"copy\":\"cmd+c\",\"paste\":\"cmd+v\",\"selectAll\":\"cmd+a\",\"zoomIn\":\"cmd+plus\",\"zoomOut\":\"cmd+-\",\"zoomReset\":\"cmd+0\"}}";
+        "\"motion\":{\"launchAnimations\":true,\"tabAnimations\":true,\"splitAnimations\":true,\"launchDuration\":0.30,\"terminalDuration\":0.18,\"layoutDuration\":0.12},\"system\":{\"pasteProtection\":\"off\",\"secureKeyboard\":\"on\",\"shellIntegration\":\"on\",\"clipboardRead\":\"ask\",\"clipboardWrite\":\"allow\",\"bellStyle\":\"sound\"},\"updates\":{\"checkOnLaunch\":\"on\",\"repository\":\"sebastianmiletic/termatica\"},"
+        "\"keybindings\":{\"openConfig\":\"cmd+,\",\"newWindow\":\"cmd+n\",\"newTab\":\"cmd+t\",\"newVerticalTab\":\"cmd+shift+t\",\"closeTab\":\"cmd+w\",\"clearTerminal\":\"cmd+k\",\"searchScrollback\":\"cmd+shift+f\",\"splitHorizontal\":\"cmd+d\",\"splitVertical\":\"cmd+shift+d\",\"nextSplit\":\"cmd+]\",\"previousSplit\":\"cmd+[\",\"previousPrompt\":\"cmd+shift+p\",\"nextPrompt\":\"cmd+option+p\",\"reload\":\"cmd+r\",\"copy\":\"cmd+c\",\"paste\":\"cmd+v\",\"selectAll\":\"cmd+a\",\"zoomIn\":\"cmd+plus\",\"zoomOut\":\"cmd+-\",\"zoomReset\":\"cmd+0\"}}";
         id parsed=[NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];base=[parsed isKindOfClass:NSDictionary.class]?parsed:@{};
     });return [base mutableCopy];
 }
@@ -359,7 +359,7 @@ static NSArray<NSString *> *TStandardPaletteHex(void) {return @[@"#1B1D23",@"#E0
     NSDictionary *motion=[d[@"motion"] isKindOfClass:NSDictionary.class]?d[@"motion"]:@{};self->launchMotion=TConfigBool(motion[@"launchAnimations"],YES);
     self->tabMotion=TConfigBool(motion[@"tabAnimations"],YES);
     self->splitMotion=TConfigBool(motion[@"splitAnimations"],YES);
-    self->launchAnimationDuration=MAX(0.05,MIN(2,[motion[@"launchDuration"] doubleValue]?:0.10));self->terminalAnimationDuration=MAX(0.05,MIN(2,[motion[@"terminalDuration"] doubleValue]?:0.18));self->layoutAnimationDuration=MAX(0.03,MIN(1,[motion[@"layoutDuration"] doubleValue]?:0.12));
+    self->launchAnimationDuration=MAX(0.05,MIN(2,[motion[@"launchDuration"] doubleValue]?:0.30));self->terminalAnimationDuration=MAX(0.05,MIN(2,[motion[@"terminalDuration"] doubleValue]?:0.18));self->layoutAnimationDuration=MAX(0.03,MIN(1,[motion[@"layoutDuration"] doubleValue]?:0.12));
     id rawTheme=d[@"theme"];self.themeName=[rawTheme isKindOfClass:NSString.class]?rawTheme:@"custom";
     NSDictionary *theme=[rawTheme isKindOfClass:NSDictionary.class]?rawTheme:[self themeNamed:self.themeName];if(!theme)theme=[self fallbackTheme];
     NSDictionary *themeAppearance=[theme[@"appearance"] isKindOfClass:NSDictionary.class]?theme[@"appearance"]:@{};
@@ -572,7 +572,8 @@ static BOOL TInstallModule(NSDictionary *item,TConfig *config,NSError **error) {
     else {NSString *command=[identifier isEqual:@"pi-bridge"]?@"pi":@"printf '\\033[38;2;122;162;247mTermatica\\033[0m %s\\n'";NSString *slash=[identifier isEqual:@"pi-bridge"]?@"/pi":@"/hello";NSString *title=[identifier isEqual:@"pi-bridge"]?@"Pi: send prompt":@"Hello: write into shell";script=[NSString stringWithFormat:@"#!/usr/bin/env python3\nimport json,sys,shlex\nfor line in sys.stdin:\n try:\n  m=json.loads(line)\n  if m.get('method')=='initialize': print(json.dumps({'jsonrpc':'2.0','method':'command.register','params':{'id':'%@.run','title':'%@','slash':'%@'}}),flush=True)\n  elif m.get('method')=='command.execute':\n   q=m.get('params',{}).get('query',''); print(json.dumps({'jsonrpc':'2.0','method':'terminal.sendText','params':{'text':\"%@ \"+shlex.quote(q)+\"\\n\"}}),flush=True)\n except Exception: pass\n",identifier,title,slash,command];}
     BOOL ok=TWritePlugin(identifier,manifest,[script dataUsingEncoding:NSUTF8StringEncoding],error);
     if(ok&&[identifier isEqual:@"hidden-path"]){NSString *path=[[[TConfigDirectoryPath() stringByAppendingPathComponent:@"extensions"] stringByAppendingPathComponent:identifier] stringByAppendingPathComponent:@"prompt.sh"];ok=[[THiddenPathPromptScript() dataUsingEncoding:NSUTF8StringEncoding] writeToFile:path options:NSDataWritingAtomic error:error];}
-    if(ok)[config setPlugin:identifier enabled:YES];return ok;
+    // Called only for modules the profile already enables.
+    return ok;
 }
 
 static volatile sig_atomic_t TMenuInterrupted=0;
@@ -724,12 +725,20 @@ static int TRunUnifiedConfigCLI(int argc,const char *argv[],TConfig *config) {
 }
 
 static NSDictionary *TModuleItemNamed(NSString *identifier) {for(NSDictionary *item in TModuleItems())if([item[@"id"] isEqual:identifier])return item;return nil;}
-static void TInstallConfiguredPlugins(TConfig *config) {
-    for(NSString *identifier in config.pluginStates){
+static void TInstallConfiguredPlugins(TConfig *config,BOOL startupOnly) {
+    // Native features require their installation markers and prompt script
+    // before the first PTY and window. Leave optional integrations deferred.
+    NSArray *builtins=@[@"hyprland-layout",@"borderless-window",@"unicode-rendering",
+                        @"osc-integration",@"hidden-path"];
+    BOOL changed=NO;
+    for(NSString *identifier in startupOnly?builtins:config.pluginStates.allKeys){
         if(!TConfigBool(config.pluginStates[identifier],NO)||[config isPluginInstalled:identifier])continue;
         NSDictionary *item=TModuleItemNamed(identifier);if(![item[@"kind"] isEqual:@"plugins"])continue;
-        NSError *error=nil;if(!TInstallModule(item,config,&error))TLog(@"configured plugin %@ could not be installed: %@",identifier,error.localizedDescription);
+        NSError *error=nil;
+        if(TInstallModule(item,config,&error))changed=YES;
+        else TLog(@"configured plugin %@ could not be installed: %@",identifier,error.localizedDescription);
     }
+    if(startupOnly&&changed)[config reload];
 }
 
 static int TRunEditorCLI(int argc,const char *argv[]) {
@@ -3688,7 +3697,7 @@ static void TApplyMenuShortcut(NSMenuItem *item,NSString *spec) {if(!spec.length
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     TWindowController *controller=self.windows.firstObject;
-    controller.window.initialFirstResponder=controller.terminal;[controller.window makeFirstResponder:controller.terminal];if([controller animationsEnabled]&&self.config->launchMotion)controller.window.alphaValue*=0.94;[controller showWindow:nil];dispatch_async(dispatch_get_main_queue(),^{[controller animateLaunchReveal];});_extensions=[TExtensionHost new];_extensions.config=_config;controller.extensions=_extensions;_extensions.activeTerminal=controller.terminal;[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(recoverPresentations:) name:NSApplicationDidChangeScreenParametersNotification object:nil];[NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(recoverPresentations:) name:NSWorkspaceDidWakeNotification object:nil];[NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(recoverPresentations:) name:NSWorkspaceScreensDidWakeNotification object:nil];dispatch_after(dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC),dispatch_get_main_queue(),^{TInstallConfiguredPlugins(self.config);[self.config reload];self->_lastAppliedConfigFingerprint=TActiveConfigFingerprint();[self buildMenu];[self startCLIListener];[self.extensions loadExtensions];[self startConfigWatcher];});dispatch_after(dispatch_time(DISPATCH_TIME_NOW,10*NSEC_PER_SEC),dispatch_get_main_queue(),^{[self checkForUpdatesOnLaunch];});}
+    controller.window.initialFirstResponder=controller.terminal;[controller.window makeFirstResponder:controller.terminal];if([controller animationsEnabled]&&self.config->launchMotion)controller.window.alphaValue*=0.94;[controller showWindow:nil];dispatch_async(dispatch_get_main_queue(),^{[controller animateLaunchReveal];});_extensions=[TExtensionHost new];_extensions.config=_config;controller.extensions=_extensions;_extensions.activeTerminal=controller.terminal;[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(recoverPresentations:) name:NSApplicationDidChangeScreenParametersNotification object:nil];[NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(recoverPresentations:) name:NSWorkspaceDidWakeNotification object:nil];[NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(recoverPresentations:) name:NSWorkspaceScreensDidWakeNotification object:nil];dispatch_after(dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC),dispatch_get_main_queue(),^{TInstallConfiguredPlugins(self.config,NO);[self.config reload];self->_lastAppliedConfigFingerprint=TActiveConfigFingerprint();[self buildMenu];[self startCLIListener];[self.extensions loadExtensions];[self startConfigWatcher];});dispatch_after(dispatch_time(DISPATCH_TIME_NOW,10*NSEC_PER_SEC),dispatch_get_main_queue(),^{[self checkForUpdatesOnLaunch];});}
 - (void)startConfigWatcher {for(dispatch_source_t source in _configSources?:@[])dispatch_source_cancel(source);_configSources=[NSMutableArray array];NSMutableOrderedSet<NSString *> *paths=[NSMutableOrderedSet orderedSetWithArray:@[TConfigDirectoryPath(),TConfigProfilesPath(),TConfigSelectionPath(),self.config.path?:TLegacyConfigPath()]];__weak typeof(self) weakSelf=self;for(NSString *path in paths){int fd=open(path.fileSystemRepresentation,O_EVTONLY);if(fd<0){TLog(@"config watcher skipped unavailable path %@",path);continue;}dispatch_source_t source=dispatch_source_create(DISPATCH_SOURCE_TYPE_VNODE,fd,DISPATCH_VNODE_WRITE|DISPATCH_VNODE_DELETE|DISPATCH_VNODE_RENAME|DISPATCH_VNODE_EXTEND|DISPATCH_VNODE_ATTRIB|DISPATCH_VNODE_LINK|DISPATCH_VNODE_REVOKE,dispatch_get_global_queue(QOS_CLASS_UTILITY,0));dispatch_source_set_event_handler(source,^{dispatch_async(dispatch_get_main_queue(),^{__strong typeof(weakSelf) self=weakSelf;if(!self||self->_configReloadPending)return;self->_configReloadPending=YES;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,40*NSEC_PER_MSEC),dispatch_get_main_queue(),^{__strong typeof(weakSelf) self=weakSelf;if(!self)return;self->_configReloadPending=NO;[self reloadAllIfChanged];[self startConfigWatcher];});});});dispatch_source_set_cancel_handler(source,^{close(fd);});[_configSources addObject:source];dispatch_resume(source);}TLog(@"config watcher active for %lu paths",(unsigned long)_configSources.count);}
 - (void)applicationWillTerminate:(NSNotification *)notification {[NSNotificationCenter.defaultCenter removeObserver:self];[NSWorkspace.sharedWorkspace.notificationCenter removeObserver:self];for(dispatch_source_t source in _configSources?:@[])dispatch_source_cancel(source);_configSources=nil;if(_cliSource){dispatch_source_cancel(_cliSource);_cliSource=nil;}else if(_cliSocket>=0){close(_cliSocket);TRemoveOwnedSocket(TCLISocketPath());_cliSocket=-1;}}
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender{return YES;}
@@ -3711,7 +3720,7 @@ static void TApplyMenuShortcut(NSMenuItem *item,NSString *spec) {if(!spec.length
 - (void)previousSplit:(id)sender{[[self active] focusAdjacentSplit:-1];}
 - (void)nextPrompt:(id)sender{[[self active].terminal jumpToPromptDirection:1];}
 - (void)openConfig:(id)sender{[[self active].terminal sendString:@"termatica config\n"];}
-- (void)reloadAll {NSDictionary *priorBindings=self.config.keybindings;[self.config ensureEditableFile];[self.config reload];TInstallConfiguredPlugins(self.config);[self.config reload];if(![priorBindings isEqualToDictionary:self.config.keybindings])[self buildMenu];[self.extensions loadExtensions];for(TWindowController *window in self.windows)[window reloadConfig];_lastAppliedConfigFingerprint=TActiveConfigFingerprint();_configReloadApplications++;TLog(@"config reload applied fingerprint=%@ count=%lu",_lastAppliedConfigFingerprint,(unsigned long)_configReloadApplications);}
+- (void)reloadAll {NSDictionary *priorBindings=self.config.keybindings;[self.config ensureEditableFile];[self.config reload];TInstallConfiguredPlugins(self.config,NO);[self.config reload];if(![priorBindings isEqualToDictionary:self.config.keybindings])[self buildMenu];[self.extensions loadExtensions];for(TWindowController *window in self.windows)[window reloadConfig];_lastAppliedConfigFingerprint=TActiveConfigFingerprint();_configReloadApplications++;TLog(@"config reload applied fingerprint=%@ count=%lu",_lastAppliedConfigFingerprint,(unsigned long)_configReloadApplications);}
 - (void)reloadAllIfChanged {NSString *fingerprint=TActiveConfigFingerprint();if(_lastAppliedConfigFingerprint&&[_lastAppliedConfigFingerprint isEqual:fingerprint]){_configReloadSkips++;TLog(@"config reload skipped unchanged fingerprint=%@ count=%lu",fingerprint,(unsigned long)_configReloadSkips);return;}[self reloadAll];}
 - (NSDictionary *)configReloadDiagnostics {return @{@"applications":@(_configReloadApplications),@"skips":@(_configReloadSkips),@"fingerprint":_lastAppliedConfigFingerprint?:@""};}
 - (NSString *)automationDirectory:(id)value {if(![value isKindOfClass:NSString.class]||![value length])return nil;NSString *path=[value stringByExpandingTildeInPath].stringByStandardizingPath;BOOL directory=NO;return [NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&directory]&&directory?path:nil;}
@@ -4730,6 +4739,7 @@ int main(int argc, const char *argv[]) {
         if(argc==1&&([invoked isEqual:@"termatica"]||[invoked isEqual:@"t"]))return TRunCLI(argc,argv);
         if(argc>1)return TRunCLI(argc,argv);
         TConfig *initial=[TConfig new];
+        TInstallConfiguredPlugins(initial,YES);
         {
             struct winsize grid={.ws_row=24,.ws_col=80};
             if(initial.hyprlandLayout){

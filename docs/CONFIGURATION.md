@@ -4,7 +4,7 @@ Each config is a plain JSON file in `~/.config/termatica/configs/`. The filename
 
 Every config is a complete, self-contained schema rather than a partial overlay. Switching changes the selector and reloads that one file; it never copies or merges values from another config. Existing partial configs are upgraded atomically to schema version 2 while preserving their explicit values. Config files and the selector use user-only `0600` permissions. Termatica watches the whole config directory, including repeated direct edits, renames, new files, deletion, and selection changes. Run `t r` for an explicit reload if needed.
 
-Creating a config starts from the same defaults as a fresh installation rather than copying the currently selected profile. That baseline mirrors Termatica's maintained daily-use setup: SF Mono 11, the translucent `ghost-glass` theme, AppKit rendering, HUD blur, 90% window opacity, a 60,000-line scrollback, Hyprland layout, hidden path, full Unicode, OSC integration, and borderless-window plugins. Those five built-in plugins are installed automatically on first app launch; discovered custom plugins remain off. The newly created complete profile becomes current and can then be customized independently.
+Creating a config starts from the same defaults as a fresh installation rather than copying the currently selected profile. That baseline mirrors Termatica's maintained daily-use setup: SF Mono 11, the translucent `ghost-glass` theme, AppKit rendering, HUD blur, 90% window opacity, a 60,000-line scrollback, Hyprland layout, hidden path, full Unicode, OSC integration, and borderless-window plugins. Those five built-in plugins are installed before the first shell and window open. Discovered custom plugins remain off. The newly created complete profile becomes current and can then be customized independently.
 
 The current profile is always the first entry in both `termatica config` and
 `termatica config list`. Every other profile remains case-insensitively sorted,
@@ -128,7 +128,7 @@ Run `termatica config` for the interactive editor. Use Up/Down to select any set
     "launchAnimations": true,
     "tabAnimations": true,
     "splitAnimations": true,
-    "launchDuration": 0.10,
+    "launchDuration": 0.30,
     "terminalDuration": 0.18,
     "layoutDuration": 0.12
   },
@@ -136,6 +136,7 @@ Run `termatica config` for the interactive editor. Use Up/Down to select any set
     "openConfig": "cmd+,",
     "newWindow": "cmd+n",
     "newTab": "cmd+t",
+    "newVerticalTab": "cmd+shift+t",
     "closeTab": "cmd+w",
     "clearTerminal": "cmd+k",
     "searchScrollback": "cmd+shift+h",
@@ -302,7 +303,7 @@ Horizontal and vertical split commands remain grouped under the root tab where t
 | `launchAnimations` | toggle | `true` | Fade in the last 6% of window opacity |
 | `tabAnimations` | toggle | `true` | Animate a new tab |
 | `splitAnimations` | toggle | `true` | Animate a new split |
-| `launchDuration` | seconds | `0.10` | Window fade before the animation speed adjustment |
+| `launchDuration` | seconds | `0.30` | Window fade before the animation speed adjustment |
 | `terminalDuration` | seconds | `0.18` | New-terminal reveal animation |
 | `layoutDuration` | seconds | `0.12` | Tab and tiling layout animation |
 
@@ -327,6 +328,7 @@ Every keybinding is configurable. Values use macOS notation: `cmd+shift+h`. In `
 | `paste` | `cmd+v` | Paste from clipboard |
 | `selectAll` | `cmd+a` | Select all text |
 | `splitHorizontal` | `cmd+d` | Split current pane horizontally |
+| `newVerticalTab` | `cmd+shift+t` | Legacy profile entry, ignored by the current shortcut handler |
 | `splitVertical` | `cmd+shift+d` | Split current pane vertically |
 | `nextSplit` | `cmd+]` | Focus next split |
 | `previousSplit` | `cmd+[` | Focus previous split |

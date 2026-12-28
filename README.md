@@ -23,6 +23,10 @@ later. It uses AppKit by default and offers an optional Metal renderer.
 Drag **Termatica.app** into Applications and open it. Builds are signed and
 are not Apple-notarized. See [first launch and checksums](docs/INSTALL.md).
 
+A fresh install opens with Ghost Glass, SF Mono 11, AppKit, a borderless
+tiled layout and a compact prompt. Existing profiles keep their settings.
+See [configuration](docs/CONFIGURATION.md) for the defaults.
+
 | Command | Action |
 |---|---|
 | `t` | Show commands |
