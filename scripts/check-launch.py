@@ -31,6 +31,8 @@ with tempfile.TemporaryDirectory(prefix="termatica-launch-") as root:
             else:
                 raise SystemExit("Missing launch events\n" + log.read_text(errors="replace"))
             match = re.search(r"started /bin/echo .*?\((\d+)x(\d+)\)", text)
+            if not 0 <= text.find("initial PTY launched") < text.find("application delegate started"):
+                raise SystemExit("First PTY did not start before AppKit launch")
             if "Hyprland mode" not in text or not match or min(map(int, match.groups())) <= 2:
                 raise SystemExit("Invalid initial grid\n" + text)
             for line in text.splitlines():

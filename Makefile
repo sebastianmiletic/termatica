@@ -118,6 +118,24 @@ benchmark-experience: $(BENCH)
 benchmark-metal: $(BENCH)
 	TERMATICA_CONFIG_DIR=/tmp/termatica-metal-benchmark $(BENCH) --benchmark-metal 240
 
+.PHONY: benchmark-session benchmark-panes benchmark-key benchmark-soak
+SOAK_SECONDS ?= 1800
+benchmark-session: release
+	python3 scripts/benchmark-session.py build/session.json
+
+benchmark-panes: $(BENCH)
+	@set -e; for n in 1 2 4 8 16; do \
+	  TERMATICA_CONFIG_DIR="$(CURDIR)/build/panes-config" $(BENCH) --benchmark-stream $$n; \
+	done
+
+benchmark-key: $(BENCH)
+	@set -e; for renderer in appkit metal; do \
+	  TERMATICA_CONFIG_DIR="$(CURDIR)/build/key-config" $(BENCH) --benchmark-key $$renderer; \
+	done
+
+benchmark-soak: $(BENCH)
+	TERMATICA_CONFIG_DIR="$(CURDIR)/build/soak-config" $(BENCH) --session-soak $(SOAK_SECONDS)
+
 benchmark: release $(BENCH)
 	scripts/benchmark-terminals.sh
 
@@ -127,7 +145,7 @@ install: release
 check: release $(BENCH)
 	@set -eux; tmp=$$(mktemp -d /tmp/termatica-check.XXXXXX); \
 	  automation_pid=""; trap 'test -z "$$automation_pid" || kill "$$automation_pid" 2>/dev/null || true; rm -rf "$$tmp"' EXIT; \
-	  TERMATICA_CONFIG_DIR="$$tmp" $(CLI) version | grep -q '^Termatica 1.16.0$$'; \
+	  TERMATICA_CONFIG_DIR="$$tmp" $(CLI) version | grep -q '^Termatica 1.17.0$$'; \
 	  TERMATICA_CONFIG_DIR="$$tmp" $(CLI) >"$$tmp/help.out"; \
 	  TERMATICA_CONFIG_DIR="$$tmp" $(SHORTCLI) >"$$tmp/short-help.out"; \
 	  cmp "$$tmp/help.out" "$$tmp/short-help.out"; \
@@ -193,7 +211,7 @@ check: release $(BENCH)
 	  ! TERMATICA_CONFIG_DIR="$$automation_root" $(SHORTCLI) automation close window; \
 	  kill "$$automation_pid"; wait "$$automation_pid" 2>/dev/null || true; automation_pid=""; \
 	  test "$$(readlink $(SHORTCLI))" = Termatica; \
-	  test "$$(TERMATICA_CONFIG_DIR="$$tmp" $(SHORTCLI) v)" = 'Termatica 1.16.0'; \
+	  test "$$(TERMATICA_CONFIG_DIR="$$tmp" $(SHORTCLI) v)" = 'Termatica 1.17.0'; \
 	  ! TERMATICA_CONFIG_DIR="$$tmp" $(CLI) completions zsh | grep -q 'renderer'; \
 	  test "$$(TERMATICA_CONFIG_DIR="$$tmp" $(SHORTCLI) cf path)" = "$$tmp/configs/default.json"; \
 	  test "$$(readlink "$$tmp/config.json")" = configs/default.json; \
@@ -415,7 +433,13 @@ check: release $(BENCH)
 	  python3 -B -c 'compile(open("scripts/tui_mouse_probe.py").read(), "scripts/tui_mouse_probe.py", "exec")'; \
 	  python3 scripts/check-bench.py; \
 	  python3 scripts/check-matrix.py benchmarks/2026-12-27-v1.16.0/run-*; \
+	  python3 scripts/check-matrix.py benchmarks/2026-12-28-v1.17.0/run-*; \
+	  python3 scripts/check-session.py benchmarks/2026-12-28-v1.17.0/measurements/final.json; \
 	  python3 scripts/check-launch.py; \
+	  xcrun clang -Wall -Werror -fsyntax-only scripts/session-probe.c; \
+	  python3 -B -c 'compile(open("scripts/benchmark-session.py").read(), "scripts/benchmark-session.py", "exec")'; \
+	  TERMATICA_CONFIG_DIR="$$tmp/soak" $(BENCH) --session-soak 2 >"$$tmp/soak.json"; \
+	  python3 -c 'import json,sys; a=json.load(open(sys.argv[1])); assert a["panes"]==4 and a["frames_checked"]>0 and a["sampled_peak_mib"]<=256' "$$tmp/soak.json"; \
 	  TERMATICA_CONFIG_DIR="$$tmp/stream" $(BENCH) --benchmark-stream >"$$tmp/stream.json"; \
 	  python3 scripts/check-performance.py "$$tmp/stream.json"; \
 	  TERMATICA_CONFIG_DIR="$$tmp/self-test" $(BENCH) --terminal-self-test | grep -q '^terminal-self-test ok'; \
@@ -453,7 +477,7 @@ check: release $(BENCH)
 	  update_status=$$?; \
 	  set -e; \
 	  test "$$update_status" = 10; \
-	  grep -q 'Update available: 1.16.0 -> v9.9.9' "$$tmp/update-check.out"; \
+	  grep -q 'Update available: 1.17.0 -> v9.9.9' "$$tmp/update-check.out"; \
 	  TERMATICA_CONFIG_DIR="$$tmp" TERMATICA_UPDATE_API="file://$$fixture/release.json" TERMATICA_UPDATE_DESTINATION="$$tmp/install-target/Termatica.app" $(SHORTCLI) u >"$$tmp/update.out"; \
 	  test "$$(defaults read "$$tmp/install-target/Termatica.app/Contents/Info" CFBundleShortVersionString)" = 9.9.9; \
 	  codesign --verify --deep --strict "$$tmp/install-target/Termatica.app"; \

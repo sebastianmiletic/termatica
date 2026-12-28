@@ -1,0 +1,1 @@
+phase5-soak ok seconds=120.0 frames=7293 mib=113.9 memory-start-mib=70.0 memory-max-mib=131.8 memory-end-mib=120.8 memory-limit-mib=256 cache-bytes=5242884 max-in-flight=1 reversals=0

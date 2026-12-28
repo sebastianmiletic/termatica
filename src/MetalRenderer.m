@@ -138,6 +138,10 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
 #endif
     BOOL _atlasResetDuringBuild;
     BOOL _validatePixels;
+#if TERMATICA_BENCHMARKS
+    uint64_t _measuredGeneration;
+    double _measuredPresentation;
+#endif
     NSValue *_asciiGlyphs[3][128];
     uint32_t _bmpGlyphKeys[3][256];
     NSValue *_bmpGlyphs[3][256];
@@ -160,6 +164,9 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
 #if TERMATICA_BENCHMARKS
 - (NSDictionary *)validationFrameCapture {@synchronized(_stateLock){if(!self.lastFramePixels.length)return @{};return @{@"pixels":self.lastFramePixels,@"width":@(self.lastFramePixelWidth),@"height":@(self.lastFramePixelHeight),@"bytesPerRow":@(self.lastFrameBytesPerRow),@"generation":@(self.lastPresentedGeneration),@"colorGlyphs":@(self.lastFrameColorGlyphCount),@"fallbackGlyphs":@(self.lastFrameFallbackGlyphCount)};}}
 - (NSDictionary *)cacheDiagnostics {__block NSDictionary *result=nil;dispatch_sync(_renderQueue,^{NSUInteger monoGPU=self->_atlasPageCount*TMetalAtlasSize*TMetalAtlasSize,colorGPU=self->_colorAtlasPageCount*TMetalColorAtlasSize*TMetalColorAtlasSize*4;result=@{@"glyphEntries":@(self->_glyphEntryCount),@"imageEntries":@(self->_imageTextures.count),@"imageBytes":@(self->_imageTextureBytes),@"imageBudget":@(TMetalImageCacheBudget),@"monoAtlasPages":@(self->_atlasPageCount),@"colorAtlasPages":@(self->_colorAtlasPageCount),@"monoAtlasGPUBytes":@(monoGPU),@"colorAtlasGPUBytes":@(colorGPU),@"atlasCPUBytes":@0,@"totalCacheBytes":@(monoGPU+colorGPU+self->_imageTextureBytes),@"colorAtlasAllocated":@(self->_colorAtlasTexture!=nil),@"imageEvictions":@(self->_imageEvictionCount),@"atlasResets":@(self->_atlasResetCount),@"memoryPurges":@(self->_memoryPurgeCount)};});return result?:@{};}
+- (double)benchmarkPresentationForGeneration:(uint64_t)generation {
+    @synchronized(_stateLock){return _measuredGeneration>=generation?_measuredPresentation:0;}
+}
 - (NSDictionary *)schedulerDiagnostics {@synchronized(_stateLock){return @{@"displayLinkActive":@NO,@"scheduler":@"queue-coalesced",@"pendingSnapshots":@(_pendingSnapshot?1:0),@"inFlightFrames":@(_inFlightFrameCount),@"maximumInFlightFrames":@(_maximumInFlightFrameCount),@"submittedFrames":@(_submittedFrameCount),@"coalescedSnapshots":@(_coalescedSnapshotCount),@"generationReversals":@(_generationReversalCount),@"lastAcceptedGeneration":@(_lastAcceptedGeneration),@"lastSubmittedGeneration":@(_lastSubmittedGeneration),@"lastSnapshotWaitMs":@(self.lastSnapshotWaitMilliseconds),@"lastCPUEncodeMs":@(self.lastCPUEncodeMilliseconds),@"lastGPUExecutionMs":@(self.lastGPUExecutionMilliseconds),@"lastGPUCompletionMs":@(self.lastGPUCompletionMilliseconds),@"lastPresentIntervalMs":@(self.lastPresentIntervalMilliseconds)};}}
 - (void)purgeCachesForValidation {dispatch_sync(_renderQueue,^{[self purgeResourceCachesForMemoryPressure];});}
 #endif
@@ -335,6 +342,8 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
     CGFloat glow=[style[@"glow"] doubleValue];
     NSArray<NSNumber *> *plain=style[@"plainPalette"];BOOL colorize=[style[@"colorize"] boolValue]&&plain.count;
     if(backgroundAlpha>0)TMetalAppendQuad(instances,0,0,snapshot.metrics.viewportWidth,snapshot.metrics.viewportHeight,0,0,0,0,TMetalRGBA(background,backgroundAlpha),0);
+    NSFont *regular=style[@"font"]?:[NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular];
+    NSFont *fonts[]={regular,style[@"boldFont"]?:regular,style[@"italicFont"]?:regular};
     // Paint each contiguous highlight/background as one quad. Per-cell quads can
     // expose fractional-pixel seams in inverse-video rows used by modern TUIs.
     for(NSUInteger y=0;y<rows;y++){const TCell *cells=[snapshot cellsForRow:y];for(NSUInteger x=0;x<columns;){NSUInteger index=y*columns+x;TCell cell=cells[x];BOOL inverse=(cell.flags&TMetalInverse)!=0,cursorCell=blockCursor&&y==snapshot.cursorY&&x==snapshot.cursorX;uint32_t bg=cursorCell?cursorColor:(cell.bg==TMetalDefaultColor?background:cell.bg);if(inverse)bg=cell.fg==TMetalDefaultColor?foreground:cell.fg;if(cursorCell)bg=cursorColor;else if(search[index])bg=accent;else if(selection[index])bg=selectionColor;BOOL paints=cursorCell||selection[index]||search[index]||TRenderShouldPaintCellBackground(cell.bg,TMetalDefaultColor,inverse,bg,background);if(!paints){x++;continue;}NSUInteger start=x;x++;while(x<columns){NSUInteger nextIndex=y*columns+x;TCell next=cells[x];BOOL nextInverse=(next.flags&TMetalInverse)!=0,nextCursor=blockCursor&&y==snapshot.cursorY&&x==snapshot.cursorX;uint32_t nextBG=nextCursor?cursorColor:(next.bg==TMetalDefaultColor?background:next.bg);if(nextInverse)nextBG=next.fg==TMetalDefaultColor?foreground:next.fg;if(nextCursor)nextBG=cursorColor;else if(search[nextIndex])nextBG=accent;else if(selection[nextIndex])nextBG=selectionColor;BOOL nextPaints=nextCursor||selection[nextIndex]||search[nextIndex]||TRenderShouldPaintCellBackground(next.bg,TMetalDefaultColor,nextInverse,nextBG,background);if(!nextPaints||nextBG!=bg)break;x++;}TMetalAppendQuad(instances,left+start*cellWidth,top+y*cellHeight,(x-start)*cellWidth,cellHeight,0,0,0,0,TMetalRGBA(bg,1),0);}
@@ -352,8 +361,10 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
             if(search[index]){bg=accent;fg=background;}
             if(selection[index])bg=selectionColor;
             if(cursorCell){bg=cursorColor;fg=background;}
-            if(cell.flags&TMetalContinuation)continue;
-            NSUInteger fontSlot=(cell.flags&TMetalBold)?1:((cell.flags&TMetalItalic)?2:0);NSFont *font=fontSlot==1?style[@"boldFont"]:(fontSlot==2?style[@"italicFont"]:style[@"font"]);if(!font)font=[NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular];
+            // Backgrounds were emitted in the preceding pass.
+            if((cell.flags&TMetalContinuation)||!cell.ch||cell.ch==' ')continue;
+            NSUInteger fontSlot=(cell.flags&TMetalBold)?1:((cell.flags&TMetalItalic)?2:0);
+            NSFont *font=fonts[fontSlot];
             CGFloat cellX=left+x*cellWidth;if(TMetalAppendBlockElement(instances,cell.ch,cellX,top+y*cellHeight,cellWidth,cellHeight,scale,TMetalRGBA(fg,1))){if((cell.flags&TMetalUnderline)||links[index])TMetalAppendUnderline(instances,cellX,top+y*cellHeight+font.ascender-font.underlinePosition,cellWidth,MAX(1.0/scale,font.underlineThickness),MAX((uint8_t)1,underlines[index]),TMetalRGBA(fg,1));continue;}
             NSString *text=TMetalCellString(snapshot,cell.ch);if(!text.length||[text isEqual:@" "])continue;
             NSUInteger span=(cell.flags&TMetalWide)?2:1;NSValue *glyph=[self glyphForText:text font:font width:(NSUInteger)ceil(cellWidth*span) height:(NSUInteger)ceil(cellHeight) scale:scale slot:fontSlot];if(!glyph)return NO;
@@ -441,7 +452,20 @@ static BOOL TMetalLineUsesFallbackFont(CTLineRef line,NSFont *requestedFont) {
     [encoder endEncoding];
     id<MTLBuffer> readback=nil;NSUInteger readbackWidth=0,readbackHeight=0,readbackStride=0;
     if(_validatePixels){readbackWidth=drawable.texture.width;readbackHeight=drawable.texture.height;readbackStride=(readbackWidth*4+255)&~(NSUInteger)255;readback=[_device newBufferWithLength:readbackStride*readbackHeight options:MTLResourceStorageModeShared];id<MTLBlitCommandEncoder> blit=[command blitCommandEncoder];if(readback&&blit){[blit copyFromTexture:drawable.texture sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0,0,0) sourceSize:MTLSizeMake(readbackWidth,readbackHeight,1) toBuffer:readback destinationOffset:0 destinationBytesPerRow:readbackStride destinationBytesPerImage:readbackStride*readbackHeight];[blit endEncoding];}}
-    [command presentDrawable:drawable];uint64_t generation=snapshot.generation;double cpuMilliseconds=(CFAbsoluteTimeGetCurrent()-cpuStart)*1000.0,commitTime=CFAbsoluteTimeGetCurrent();__weak typeof(self) weakSelf=self;
+    uint64_t generation=snapshot.generation;
+#if TERMATICA_BENCHMARKS
+    if(getenv("TERMATICA_MEASURE_PRESENTATION")){
+        [drawable addPresentedHandler:^(id<MTLDrawable> frame){
+            @synchronized(self->_stateLock){
+                if(frame.presentedTime>0&&generation>self->_measuredGeneration){
+                    self->_measuredGeneration=generation;
+                    self->_measuredPresentation=frame.presentedTime;
+                }
+            }
+        }];
+    }
+#endif
+    [command presentDrawable:drawable];double cpuMilliseconds=(CFAbsoluteTimeGetCurrent()-cpuStart)*1000.0,commitTime=CFAbsoluteTimeGetCurrent();__weak typeof(self) weakSelf=self;
     @synchronized(_stateLock){if(generation<=_lastSubmittedGeneration)_generationReversalCount++;_lastSubmittedGeneration=MAX(_lastSubmittedGeneration,generation);_submittedFrameCount++;_inFlightFrameCount++;_maximumInFlightFrameCount=MAX(_maximumInFlightFrameCount,_inFlightFrameCount);self.lastSnapshotWaitMilliseconds=snapshotWaitMilliseconds;}
     [command addCompletedHandler:^(id<MTLCommandBuffer> completed){
         __strong typeof(weakSelf) self=weakSelf;if(!self)return;

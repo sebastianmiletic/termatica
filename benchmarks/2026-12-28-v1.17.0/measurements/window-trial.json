@@ -1,0 +1,407 @@
+[
+  {
+    "name": "baseline",
+    "round": 1,
+    "start_ms": 186.46975,
+    "idle": {
+      "cpu_percent": 0.020086750291449747,
+      "wakeups_s": 1.5978196686473407,
+      "process_mw": 0.08264222917431918
+    },
+    "idle_mib": 69.34475708007812,
+    "active": {
+      "cpu_percent": 17.328798471984456,
+      "wakeups_s": 67.42403928537027,
+      "process_mw": 453.10756804302827
+    },
+    "loaded_mib": 209.2979736328125,
+    "reply_p95_ms": 0.11675,
+    "scroll_reply_p95_ms": 0.187792,
+    "frame_ms": 226.25
+  },
+  {
+    "name": "termatica",
+    "round": 1,
+    "start_ms": 25.304,
+    "idle": {
+      "cpu_percent": 0.6599999346806235,
+      "wakeups_s": 9.186972797240337,
+      "process_mw": 13.298513598669276
+    },
+    "idle_mib": 63.610382080078125,
+    "active": {
+      "cpu_percent": 11.28600176667626,
+      "wakeups_s": 72.48368857199341,
+      "process_mw": 148.67041621943983
+    },
+    "loaded_mib": 175.0010528564453,
+    "reply_p95_ms": 0.184917,
+    "scroll_reply_p95_ms": 0.194042,
+    "frame_ms": 110.67
+  },
+  {
+    "name": "kitty",
+    "round": 1,
+    "start_ms": 629.253041,
+    "idle": {
+      "cpu_percent": 0.25196640920565994,
+      "wakeups_s": 5.387486305615903,
+      "process_mw": 1.3957939427895651
+    },
+    "idle_mib": 117.98535919189453,
+    "active": {
+      "cpu_percent": 6.527120526110522,
+      "wakeups_s": 6996.769338586385,
+      "process_mw": 100.66277918489138
+    },
+    "loaded_mib": 123.75098419189453,
+    "reply_p95_ms": 3.547375,
+    "scroll_reply_p95_ms": 3.163584
+  },
+  {
+    "name": "ghostty",
+    "round": 1,
+    "start_ms": 262.95725,
+    "idle": {
+      "cpu_percent": 0.02501098826231107,
+      "wakeups_s": 1.197653069224792,
+      "process_mw": 0.018306127163100944
+    },
+    "idle_mib": 60.59489440917969,
+    "active": {
+      "cpu_percent": 31.29860801417105,
+      "wakeups_s": 162.45527903222853,
+      "process_mw": 36.7551002899019
+    },
+    "loaded_mib": 113.90739440917969,
+    "reply_p95_ms": 0.212708,
+    "scroll_reply_p95_ms": 0.333542
+  },
+  {
+    "name": "alacritty",
+    "round": 1,
+    "start_ms": 202.18725,
+    "idle": {
+      "cpu_percent": 0.32471281349530745,
+      "wakeups_s": 0.9979392721683521,
+      "process_mw": 2.9501052821541207
+    },
+    "idle_mib": 71.6104507446289,
+    "active": {
+      "cpu_percent": 5.79784551770955,
+      "wakeups_s": 56.714626879460646,
+      "process_mw": 62.72776803103417
+    },
+    "loaded_mib": 182.5167236328125,
+    "reply_p95_ms": 0.406959,
+    "scroll_reply_p95_ms": 0.412459
+  },
+  {
+    "name": "wezterm",
+    "round": 1,
+    "start_ms": 192.593292,
+    "idle": {
+      "cpu_percent": 0.03463186710301344,
+      "wakeups_s": 2.5949577588574178,
+      "process_mw": 0.18362160636237446
+    },
+    "idle_mib": 53.751190185546875,
+    "active": {
+      "cpu_percent": 5.946189315545438,
+      "wakeups_s": 196.0327661135826,
+      "process_mw": 69.12488037249702
+    },
+    "loaded_mib": 111.23556518554688,
+    "reply_p95_ms": 3.888709,
+    "scroll_reply_p95_ms": 3.994208
+  },
+  {
+    "name": "rio",
+    "round": 1,
+    "start_ms": 219.155041,
+    "idle": {
+      "cpu_percent": 0.0258737496851303,
+      "wakeups_s": 2.19734604544631,
+      "process_mw": 0.15023554550813525
+    },
+    "idle_mib": 40.9385986328125,
+    "active": {
+      "cpu_percent": 0.9637491623988248,
+      "wakeups_s": 2.3890134348783496,
+      "process_mw": 9.19769963389489
+    },
+    "loaded_mib": 48.1729736328125,
+    "reply_p95_ms": 0.130125,
+    "scroll_reply_p95_ms": 0.219667
+  },
+  {
+    "name": "termatica",
+    "round": 2,
+    "start_ms": 19.80575,
+    "idle": {
+      "cpu_percent": 0.6317914177851901,
+      "wakeups_s": 6.989432270565174,
+      "process_mw": 9.741913633797687
+    },
+    "idle_mib": 86.86035919189453,
+    "active": {
+      "cpu_percent": 10.896851645516211,
+      "wakeups_s": 75.59937633141718,
+      "process_mw": 169.30167185682134
+    },
+    "loaded_mib": 192.65727996826172,
+    "reply_p95_ms": 0.139417,
+    "scroll_reply_p95_ms": 0.213708,
+    "frame_ms": 89.66
+  },
+  {
+    "name": "kitty",
+    "round": 2,
+    "start_ms": 402.260167,
+    "idle": {
+      "cpu_percent": 0.5518729897301999,
+      "wakeups_s": 3.7913643464913487,
+      "process_mw": 6.24692447642111
+    },
+    "idle_mib": 119.42283630371094,
+    "active": {
+      "cpu_percent": 6.620934864000024,
+      "wakeups_s": 7659.605233078114,
+      "process_mw": 113.8431043096364
+    },
+    "loaded_mib": 125.15721130371094,
+    "reply_p95_ms": 3.546667,
+    "scroll_reply_p95_ms": 3.150542
+  },
+  {
+    "name": "ghostty",
+    "round": 2,
+    "start_ms": 209.483042,
+    "idle": {
+      "cpu_percent": 0.021000813594286998,
+      "wakeups_s": 0.998612153793961,
+      "process_mw": 0.036067674048299525
+    },
+    "idle_mib": 60.735565185546875,
+    "active": {
+      "cpu_percent": 29.29322291273485,
+      "wakeups_s": 156.2308353700787,
+      "process_mw": 39.4615744924162
+    },
+    "loaded_mib": 114.43869018554688,
+    "reply_p95_ms": 0.179541,
+    "scroll_reply_p95_ms": 0.374541
+  },
+  {
+    "name": "alacritty",
+    "round": 2,
+    "start_ms": 166.396417,
+    "idle": {
+      "cpu_percent": 0.027892555807801252,
+      "wakeups_s": 2.195610425856107,
+      "process_mw": 0.19353727061172948
+    },
+    "idle_mib": 66.03230285644531,
+    "active": {
+      "cpu_percent": 1.168586832603708,
+      "wakeups_s": 0.9013903270202237,
+      "process_mw": 11.512743544036548
+    },
+    "loaded_mib": 93.5167007446289,
+    "reply_p95_ms": 0.173583,
+    "scroll_reply_p95_ms": 0.254667
+  },
+  {
+    "name": "wezterm",
+    "round": 2,
+    "start_ms": 206.405,
+    "idle": {
+      "cpu_percent": 0.02507589469689778,
+      "wakeups_s": 2.596468586695907,
+      "process_mw": 0.1013669325380195
+    },
+    "idle_mib": 54.2198486328125,
+    "active": {
+      "cpu_percent": 5.413371312917666,
+      "wakeups_s": 196.13657344163317,
+      "process_mw": 58.97108315121393
+    },
+    "loaded_mib": 107.57926940917969,
+    "reply_p95_ms": 3.919583,
+    "scroll_reply_p95_ms": 3.94925
+  },
+  {
+    "name": "rio",
+    "round": 2,
+    "start_ms": 210.817875,
+    "idle": {
+      "cpu_percent": 0.027674498054460542,
+      "wakeups_s": 1.9947985130073704,
+      "process_mw": 0.17776946168442131
+    },
+    "idle_mib": 41.31355285644531,
+    "active": {
+      "cpu_percent": 0.8343005589244016,
+      "wakeups_s": 2.826414560024334,
+      "process_mw": 12.272548628315977
+    },
+    "loaded_mib": 48.46980285644531,
+    "reply_p95_ms": 0.138458,
+    "scroll_reply_p95_ms": 0.204875
+  },
+  {
+    "name": "baseline",
+    "round": 2,
+    "start_ms": 81.260125,
+    "idle": {
+      "cpu_percent": 0.010821720776784774,
+      "wakeups_s": 0.9983892487056008,
+      "process_mw": 0.04911056746597876
+    },
+    "idle_mib": 66.31352996826172,
+    "active": {
+      "cpu_percent": 16.392902266851305,
+      "wakeups_s": 66.79699877914254,
+      "process_mw": 508.5881464976929
+    },
+    "loaded_mib": 231.1417236328125,
+    "reply_p95_ms": 0.152292,
+    "scroll_reply_p95_ms": 0.204333,
+    "frame_ms": 109.9
+  },
+  {
+    "name": "kitty",
+    "round": 3,
+    "start_ms": 564.414792,
+    "idle": {
+      "cpu_percent": 0.028065083456456856,
+      "wakeups_s": 1.3969340440833968,
+      "process_mw": 0.2611161088921063
+    },
+    "idle_mib": 72.84473419189453,
+    "active": {
+      "cpu_percent": 2.9850491105519934,
+      "wakeups_s": 6061.2256246467405,
+      "process_mw": 40.912650624467865
+    },
+    "loaded_mib": 75.68848419189453,
+    "reply_p95_ms": 3.551708,
+    "scroll_reply_p95_ms": 3.197167
+  },
+  {
+    "name": "ghostty",
+    "round": 3,
+    "start_ms": 217.684041,
+    "idle": {
+      "cpu_percent": 0.06608377006795853,
+      "wakeups_s": 1.7957773939513326,
+      "process_mw": 0.17979722329883843
+    },
+    "idle_mib": 69.73556518554688,
+    "active": {
+      "cpu_percent": 9.622550394596288,
+      "wakeups_s": 105.86947803090678,
+      "process_mw": 14.025743262939104
+    },
+    "loaded_mib": 72.64181518554688,
+    "reply_p95_ms": 0.227291,
+    "scroll_reply_p95_ms": 0.338583
+  },
+  {
+    "name": "alacritty",
+    "round": 3,
+    "start_ms": 156.772666,
+    "idle": {
+      "cpu_percent": 0.2800692945076293,
+      "wakeups_s": 0.9980434440159162,
+      "process_mw": 2.988637100931885
+    },
+    "idle_mib": 66.51667785644531,
+    "active": {
+      "cpu_percent": 5.561303327002633,
+      "wakeups_s": 55.00474518408953,
+      "process_mw": 74.13038341940836
+    },
+    "loaded_mib": 185.1104736328125,
+    "reply_p95_ms": 0.176458,
+    "scroll_reply_p95_ms": 0.523042
+  },
+  {
+    "name": "wezterm",
+    "round": 3,
+    "start_ms": 188.218958,
+    "idle": {
+      "cpu_percent": 0.2893955392858406,
+      "wakeups_s": 2.197770142413507,
+      "process_mw": 4.4430634678055645
+    },
+    "idle_mib": 58.704315185546875,
+    "active": {
+      "cpu_percent": 5.657955546986525,
+      "wakeups_s": 198.5539836992779,
+      "process_mw": 71.00423436800718
+    },
+    "loaded_mib": 111.12619018554688,
+    "reply_p95_ms": 3.916583,
+    "scroll_reply_p95_ms": 3.987333
+  },
+  {
+    "name": "rio",
+    "round": 3,
+    "start_ms": 209.897292,
+    "idle": {
+      "cpu_percent": 0.22099539572471835,
+      "wakeups_s": 4.791895147638203,
+      "process_mw": 2.8856269463856976
+    },
+    "idle_mib": 43.6729736328125,
+    "active": {
+      "cpu_percent": 0.8594923990122155,
+      "wakeups_s": 4.152543205413482,
+      "process_mw": 10.542242812738214
+    },
+    "loaded_mib": 50.954246520996094,
+    "reply_p95_ms": 0.117291,
+    "scroll_reply_p95_ms": 0.22425
+  },
+  {
+    "name": "baseline",
+    "round": 3,
+    "start_ms": 62.914916,
+    "idle": {
+      "cpu_percent": 0.014736753729226915,
+      "wakeups_s": 1.3970851681677794,
+      "process_mw": 0.05994832581529305
+    },
+    "idle_mib": 68.18850708007812,
+    "active": {
+      "cpu_percent": 18.837966168125696,
+      "wakeups_s": 68.74581613842898,
+      "process_mw": 399.043996477459
+    },
+    "loaded_mib": 207.4385757446289,
+    "reply_p95_ms": 0.114333,
+    "scroll_reply_p95_ms": 0.199792,
+    "frame_ms": 83.56
+  },
+  {
+    "name": "termatica",
+    "round": 3,
+    "start_ms": 21.850167,
+    "idle": {
+      "cpu_percent": 0.6701716175547008,
+      "wakeups_s": 6.186115059370223,
+      "process_mw": 7.616660153412548
+    },
+    "idle_mib": 89.20410919189453,
+    "active": {
+      "cpu_percent": 10.626406214740692,
+      "wakeups_s": 76.39457351325959,
+      "process_mw": 175.35944734938434
+    },
+    "loaded_mib": 195.84477996826172,
+    "reply_p95_ms": 0.111708,
+    "scroll_reply_p95_ms": 0.197,
+    "frame_ms": 98.32
+  }
+]

@@ -1,0 +1,10 @@
+These results measure the time it takes the terminal to fully parse all the data sent to it.
+Note that not all data transmitted will be displayed as input parsing is typically asynchronous with rendering in high performance terminals.
+
+Results:
+  Only ASCII chars                     : 93.13ms    @ 64.4    MB/s
+  Unicode chars                        : 70.11ms    @ 77.4    MB/s
+  Unique multi-codepoint Unicode cells : 92.55ms    @ 56.7    MB/s
+  CSI codes with few chars             : 67.06ms    @ 44.7    MB/s
+  Long escape codes                    : 444.91ms   @ 52.9    MB/s
+  Images                               : 280.9ms    @ 57.0    MB/s

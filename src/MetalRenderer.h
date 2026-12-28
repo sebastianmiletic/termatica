@@ -20,6 +20,7 @@
 - (NSDictionary *)validationFrameCapture;
 - (NSDictionary *)cacheDiagnostics;
 - (NSDictionary *)schedulerDiagnostics;
+- (double)benchmarkPresentationForGeneration:(uint64_t)generation;
 - (void)purgeCachesForValidation;
 #endif
 @end

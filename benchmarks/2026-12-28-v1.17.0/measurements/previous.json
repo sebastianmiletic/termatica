@@ -1,0 +1,157 @@
+{
+  "engine" : "Termatica Core\/AppKit",
+  "frames" : 240,
+  "input_latency_stage_ms" : {
+    "appkit_paint" : {
+      "p50" : 0.643625,
+      "p95" : 0.77991600000000005,
+      "p99" : 0.89833300000000005
+    },
+    "echo_parse" : {
+      "p50" : 0.000125,
+      "p95" : 0.00029100000000000003,
+      "p99" : 0.00079199999999999995
+    },
+    "event_mapping" : {
+      "p50" : 0.026457999999999999,
+      "p95" : 0.035624999999999997,
+      "p99" : 0.061790999999999999
+    }
+  },
+  "key_to_paint_lower_bound_ms" : {
+    "p50" : 0.66654199999999997,
+    "p95" : 0.81220800000000004,
+    "p99" : 0.93845800000000001
+  },
+  "methodology" : {
+    "energy" : "macOS process-attributed ri_energy_nj during sustained Unicode\/ANSI parsing; excludes display and whole-system energy",
+    "key_to_paint" : "synthetic NSEvent through Termatica input mapping, looped back as immediate PTY echo, parsed and painted to a full-surface AppKit bitmap; software lower bound, not physical key-to-photon",
+    "paint" : "warmed offscreen full-surface AppKit cacheDisplay of an ASCII terminal viewport after one-line scroll"
+  },
+  "paint_ms" : {
+    "over_60hz_budget" : 0,
+    "over_120hz_budget" : 0,
+    "over_240hz_budget" : 0,
+    "p50" : 0.65100193023681641,
+    "p95" : 0.79607963562011719,
+    "p99" : 0.89693069458007812
+  },
+  "parse_to_paint_ms" : {
+    "p50" : 0.64694881439208984,
+    "p95" : 0.78105926513671875,
+    "p99" : 0.91898441314697266
+  },
+  "process_energy" : {
+    "average_watts" : 5.9406937978465129,
+    "joules" : 17.823031779000001,
+    "joules_per_gib" : 24.888271829310035,
+    "supported" : true
+  },
+  "renderer_comparison" : {
+    "appkit" : {
+      "available" : true,
+      "cpu_encode_ms" : {
+        "p50" : 0,
+        "p95" : 0,
+        "p99" : 0
+      },
+      "frames" : 240,
+      "gpu_completion_ms" : {
+        "p50" : 0,
+        "p95" : 0,
+        "p99" : 0
+      },
+      "gpu_execution_ms" : {
+        "p50" : 0,
+        "p95" : 0,
+        "p99" : 0
+      },
+      "present_interval_ms" : {
+        "p50" : 0,
+        "p95" : 0,
+        "p99" : 0
+      },
+      "scheduler" : {
+
+      },
+      "snapshot_wait_ms" : {
+        "p50" : 0,
+        "p95" : 0,
+        "p99" : 0
+      },
+      "work_ms" : {
+        "over_60hz_budget" : 0,
+        "over_120hz_budget" : 4,
+        "over_240hz_budget" : 240,
+        "p50" : 6.5829753875732422,
+        "p95" : 7.2959661483764648,
+        "p99" : 8.5090398788452148
+      }
+    },
+    "metal" : {
+      "available" : true,
+      "cpu_encode_ms" : {
+        "p50" : 1.0550022125244141,
+        "p95" : 1.2309551239013672,
+        "p99" : 1.4159679412841797
+      },
+      "frames" : 240,
+      "gpu_completion_ms" : {
+        "p50" : 1.1059045791625977,
+        "p95" : 2.3050308227539062,
+        "p99" : 2.5800466537475586
+      },
+      "gpu_execution_ms" : {
+        "p50" : 0.39216666482388973,
+        "p95" : 1.1283333296887577,
+        "p99" : 1.8338749650865793
+      },
+      "present_interval_ms" : {
+        "p50" : 16.677975654602051,
+        "p95" : 17.876982688903809,
+        "p99" : 18.357038497924805
+      },
+      "scheduler" : {
+        "coalescedSnapshots" : 0,
+        "displayLinkActive" : false,
+        "generationReversals" : 0,
+        "inFlightFrames" : 0,
+        "lastAcceptedGeneration" : 251,
+        "lastCPUEncodeMs" : 1.1849403381347656,
+        "lastGPUCompletionMs" : 2.2530555725097656,
+        "lastGPUExecutionMs" : 1.2013750383630395,
+        "lastPresentIntervalMs" : 17.690062522888184,
+        "lastSnapshotWaitMs" : 0.010967254638671875,
+        "lastSubmittedGeneration" : 251,
+        "maximumInFlightFrames" : 1,
+        "pendingSnapshots" : 0,
+        "scheduler" : "queue-coalesced",
+        "submittedFrames" : 250
+      },
+      "snapshot_wait_ms" : {
+        "p50" : 0.010967254638671875,
+        "p95" : 0.015020370483398438,
+        "p99" : 0.0209808349609375
+      },
+      "work_ms" : {
+        "over_60hz_budget" : 0,
+        "over_120hz_budget" : 0,
+        "over_240hz_budget" : 0,
+        "p50" : 1.5925493789836764,
+        "p95" : 2.3512649931944907,
+        "p99" : 2.8942264034412801
+      }
+    },
+    "methodology" : "identical 1000x700 Unicode\/ANSI viewport, full-row scroll damage, eight warmup frames, and equal measured frame counts; AppKit work is snapshot plus offscreen CoreText paint, Metal work is snapshot plus CPU encoding plus GPU execution; display wait is reported separately"
+  },
+  "schema_version" : 5,
+  "sustained" : {
+    "bytes" : 768929831,
+    "cpu_seconds" : 2.9980889999999998,
+    "cpu_seconds_per_wall_second" : 0.99930971052171702,
+    "mib_per_second" : 244.42317613353845,
+    "minimum_250ms_window_mib_per_second" : 240.80466403358042,
+    "wall_seconds" : 3.0001599788665771,
+    "window_coefficient_of_variation" : 0.0090949621377305629
+  }
+}

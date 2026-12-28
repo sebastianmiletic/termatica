@@ -4,6 +4,26 @@ This document reports measured results, the commands that produced them, and
 the limits of those measurements. It does not infer terminal compatibility or
 visual quality from throughput alone.
 
+## 1.17.0 measurements
+
+[Throughput by workload](../benchmarks/2026-12-28-v1.17.0) · [Session performance and raw data](../benchmarks/2026-12-28-v1.17.0/SESSION.md)
+
+These developer commands run from the repository root on macOS.
+
+| Command | What it checks |
+|---|---|
+| `make benchmark-session` | Fresh isolated launches, physical footprint, CPU, process energy and cursor query replies for six apps. Writes `build/session.json`. |
+| `make benchmark-panes` | One to sixteen terminal models with 6,000 history lines each. Compares incremental and full frames. |
+| `make benchmark-key` | A synthetic key event, a real PTY running cat and either AppKit drawing or a Metal presentation timestamp. |
+| `make benchmark-soak` | Thirty minutes of four-pane model checks. Override duration with `SOAK_SECONDS=60` for a smoke test. |
+
+The session runner expects all six apps. Use `python3 scripts/benchmark-session.py build/session.json --only termatica`
+for a local check after `make release`. To measure a previous signed bundle too,
+pass `--baseline /path/to/Termatica.app` without `--only`. A failed sample
+is recorded as an error and makes the command exit unsuccessfully.
+The installer, regular startup and `termatica bench` never start these
+developer tests.
+
 ## Terminal benchmark
 
 `termatica bench`, `termatica benchmark` and `t b` run in the CLI process,

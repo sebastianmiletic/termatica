@@ -1,0 +1,116 @@
+[
+  {
+    "timestamp": "20261228T055535Z",
+    "version": "1.16.0",
+    "mb_s": {
+      "parser ASCII": 336.0,
+      "parser Unicode": 300.2,
+      "parser Unique graphemes": 185.8,
+      "parser CSI-heavy": 148.2,
+      "parser Long escapes": 521.4,
+      "parser Image stream": 546.1,
+      "render ASCII": 335.2,
+      "render Unicode": 296.1,
+      "render Unique graphemes": 189.0,
+      "render CSI-heavy": 149.7,
+      "render Long escapes": 521.7,
+      "render Image stream": 524.3,
+      "summary 12-workload geo mean": 303.4
+    }
+  },
+  {
+    "timestamp": "20261228T055537Z",
+    "version": "1.17.0",
+    "mb_s": {
+      "parser ASCII": 304.2,
+      "parser Unicode": 287.9,
+      "parser Unique graphemes": 187.1,
+      "parser CSI-heavy": 149.1,
+      "parser Long escapes": 514.5,
+      "parser Image stream": 543.0,
+      "render ASCII": 380.0,
+      "render Unicode": 292.4,
+      "render Unique graphemes": 186.3,
+      "render CSI-heavy": 149.8,
+      "render Long escapes": 507.9,
+      "render Image stream": 498.6,
+      "summary 12-workload geo mean": 300.2
+    }
+  },
+  {
+    "timestamp": "20261228T055539Z",
+    "version": "1.17.0",
+    "mb_s": {
+      "parser ASCII": 346.5,
+      "parser Unicode": 288.9,
+      "parser Unique graphemes": 183.6,
+      "parser CSI-heavy": 145.5,
+      "parser Long escapes": 515.6,
+      "parser Image stream": 524.2,
+      "render ASCII": 339.3,
+      "render Unicode": 295.8,
+      "render Unique graphemes": 186.6,
+      "render CSI-heavy": 145.1,
+      "render Long escapes": 517.2,
+      "render Image stream": 497.8,
+      "summary 12-workload geo mean": 298.8
+    }
+  },
+  {
+    "timestamp": "20261228T055541Z",
+    "version": "1.16.0",
+    "mb_s": {
+      "parser ASCII": 311.9,
+      "parser Unicode": 301.8,
+      "parser Unique graphemes": 186.5,
+      "parser CSI-heavy": 149.4,
+      "parser Long escapes": 527.9,
+      "parser Image stream": 527.5,
+      "render ASCII": 333.4,
+      "render Unicode": 301.8,
+      "render Unique graphemes": 180.6,
+      "render CSI-heavy": 149.6,
+      "render Long escapes": 511.7,
+      "render Image stream": 520.2,
+      "summary 12-workload geo mean": 299.9
+    }
+  },
+  {
+    "timestamp": "20261228T055542Z",
+    "version": "1.16.0",
+    "mb_s": {
+      "parser ASCII": 273.4,
+      "parser Unicode": 299.6,
+      "parser Unique graphemes": 185.4,
+      "parser CSI-heavy": 145.0,
+      "parser Long escapes": 521.2,
+      "parser Image stream": 509.3,
+      "render ASCII": 372.8,
+      "render Unicode": 301.1,
+      "render Unique graphemes": 183.9,
+      "render CSI-heavy": 148.5,
+      "render Long escapes": 485.1,
+      "render Image stream": 410.4,
+      "summary 12-workload geo mean": 290.2
+    }
+  },
+  {
+    "timestamp": "20261228T055544Z",
+    "version": "1.17.0",
+    "mb_s": {
+      "parser ASCII": 378.0,
+      "parser Unicode": 304.6,
+      "parser Unique graphemes": 185.1,
+      "parser CSI-heavy": 145.9,
+      "parser Long escapes": 524.5,
+      "parser Image stream": 508.6,
+      "render ASCII": 371.2,
+      "render Unicode": 293.7,
+      "render Unique graphemes": 183.8,
+      "render CSI-heavy": 143.4,
+      "render Long escapes": 506.9,
+      "render Image stream": 538.9,
+      "summary 12-workload geo mean": 305.1
+    }
+  }
+]

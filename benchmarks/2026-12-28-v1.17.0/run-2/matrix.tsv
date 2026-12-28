@@ -1,0 +1,14 @@
+mode	workload	termatica	kitty	ghostty	alacritty	wezterm	rio
+parser	ASCII	247.7	56.2	38.5	48.7	15.6	38.4
+parser	Unicode	172.6	87.8	52.4	63	24.2	29.9
+parser	Unique graphemes	109.5	21.5	31.7	28.5	29.9	24.5
+parser	CSI-heavy	87.6	35.1	20.1	18	7.4	20.9
+parser	Long escapes	269.3	162.5	40.2	61.7	77	38.6
+parser	Image stream	270.8	128.8	26.9	120.3	102.1	39
+render	ASCII	233	66.8	55.3	62.9	13.8	41.3
+render	Unicode	186.2	88.9	74.4	75.4	13.3	1.9
+render	Unique graphemes	110.3	21.6	36.6	37.7	16.5	23.5
+render	CSI-heavy	88	26.1	26.2	38.8	7	14.4
+render	Long escapes	241.9	181.4	49.8	88	90	32.5
+render	Image stream	243.5	176.5	32.6	157	104.8	49.2
+summary	12-workload geo mean	173.5	67.1	37.9	56.8	26.7	24.1

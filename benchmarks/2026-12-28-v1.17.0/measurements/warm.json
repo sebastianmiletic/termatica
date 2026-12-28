@@ -1,0 +1,162 @@
+[
+  {
+    "version": "candidate",
+    "frame_ms": 69.53
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 76.5
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 78.43
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 60.5
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 57.17
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 71.7
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 78.24
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 66.95
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 69.13
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 85.23
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 79.08
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 60.93
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 59.05
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 71.64
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 73.98
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 56.45
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 56.11
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 72.81
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 69.95
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 53.84
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 56.83
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 82.74
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 73.0
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 61.05
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 55.59
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 74.57
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 70.3
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 54.96
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 57.65
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 71.27
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 79.9
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 60.94
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 56.4
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 74.61
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 76.49
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 53.24
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 54.9
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 77.72
+  },
+  {
+    "version": "baseline",
+    "frame_ms": 77.45
+  },
+  {
+    "version": "candidate",
+    "frame_ms": 67.33
+  }
+]

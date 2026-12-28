@@ -5,7 +5,7 @@
 <h1 align="center">Termatica</h1>
 
 <p align="center"><strong>Native macOS terminal under 2 MB</strong><br>
-No. 1 in all 60 throughput measurements across five Apple M4 runs</p>
+No. 1 in aggregate throughput in our six-terminal Apple M4 comparison</p>
 
 <p align="center">
   <a href="https://github.com/sebastianmiletic/termatica/releases/latest/download/Termatica-macOS-universal.dmg"><strong>Download DMG</strong></a> ·
@@ -37,25 +37,30 @@ Restart Termatica after updating. The optional launch check tells you when a new
 
 ## Performance
 
-**Termatica 1.16.0 won 24/24** in the first two rounds, averaging
-294.0 MB/s. It kept the lead in three more rounds. Here are the results
-across all five rounds on one Apple M4 Mac with 16 GB of memory.
+**Termatica 1.17.0 won 58/60 throughput measurements** in five rounds
+on one Apple M4 Mac with 16 GB of memory. Overall throughput was 150.3 MB/s,
+compared with [296.2 MB/s in the previous series](benchmarks/2026-12-27-v1.16.0).
+System load and power conditions varied.
 
 | Terminal | Parser | Render enabled | Overall | Wins |
 |---|---:|---:|---:|---:|
-| Termatica | 295.5 | 296.8 | **296.2** | 60/60 |
-| Alacritty | 150.9 | 180.3 | **165.0** | 0/60 |
-| Kitty | 125.3 | 118.0 | **121.6** | 0/60 |
-| Ghostty | 80.5 | 87.6 | **84.0** | 0/60 |
-| Rio | 85.2 | 78.7 | **81.9** | 0/60 |
-| WezTerm | 78.0 | 67.2 | **72.4** | 0/60 |
+| Termatica | 147.1 | 153.5 | **150.3** | 58/60 |
+| Kitty | 75.8 | 60.3 | **67.6** | 2/60 |
+| Alacritty | 58.3 | 73.1 | **65.3** | 0/60 |
+| Ghostty | 36.4 | 38.6 | **37.5** | 0/60 |
+| Rio | 32.5 | 34.2 | **33.3** | 0/60 |
+| WezTerm | 30.3 | 24.5 | **27.3** | 0/60 |
 
 Rates are geometric means in MB/s. Each round ran six workloads in two
 modes with three repetitions each. Render-enabled throughput measures
 accepted output while drawing can continue asynchronously. Startup,
 memory use and input latency are separate measures.
 
-[Every result and driver log](benchmarks/2026-12-27-v1.16.0) · [Method](docs/BENCHMARKS.md) · [Startup and memory](docs/BENCHMARKS.md#115-development-comparison)
+In three fresh sessions, median child startup fell from 98.9 to 22.8 ms
+and idle memory fell from 52.4 to 43.9 MiB. Under scrolling load,
+Termatica used 177.9 MiB, the largest footprint among the six apps.
+
+[Every result and driver log](benchmarks/2026-12-28-v1.17.0) · [Startup, memory and latency](benchmarks/2026-12-28-v1.17.0/SESSION.md) · [Method](docs/BENCHMARKS.md)
 
 ## Run it yourself
 

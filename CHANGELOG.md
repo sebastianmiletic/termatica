@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.17.0
+
+- Start the first shell before AppKit finishes launching. Prepare arguments and the environment in the parent process.
+- Pack single-color scrollback rows, omit trailing blanks and release storage on clear.
+- Draw eligible fixed-pitch ASCII runs directly with Core Text, reuse empty underline masks and skip blank glyphs in Metal.
+- Submit interactive echoes immediately on the main queue. Skip redraws for status queries and stop cursor timers when a window loses focus.
+- Add pane scaling, real PTY echo timing, a six-app session comparison and a long-running correctness test.
+- Publish [all five throughput rounds](benchmarks/2026-12-28-v1.17.0) and [session measurements](benchmarks/2026-12-28-v1.17.0/SESSION.md).
+
 ## 1.16.0
 
 - Batch sustained PTY traffic, cap reads at 64 KiB and close the descriptor after the reader stops.

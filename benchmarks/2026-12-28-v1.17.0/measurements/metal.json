@@ -1,0 +1,80 @@
+{
+  "cache" : {
+    "atlasCPUBytes" : 0,
+    "atlasResets" : 1,
+    "colorAtlasAllocated" : 1,
+    "colorAtlasGPUBytes" : 4194304,
+    "colorAtlasPages" : 1,
+    "glyphEntries" : 29,
+    "imageBudget" : 33554432,
+    "imageBytes" : 0,
+    "imageEntries" : 0,
+    "imageEvictions" : 0,
+    "memoryPurges" : 0,
+    "monoAtlasGPUBytes" : 1048576,
+    "monoAtlasPages" : 1,
+    "totalCacheBytes" : 5242880
+  },
+  "engine" : "Termatica Core\/Metal",
+  "frames" : 360,
+  "generation" : 371,
+  "methodology" : "snapshot build plus CPU command encoding plus GPU execution; excludes refresh wait, display-vsync wait, and scanout; scheduler timings are reported separately",
+  "paint_ms" : {
+    "over_60hz_budget" : 0,
+    "over_120hz_budget" : 0,
+    "over_240hz_budget" : 0,
+    "p50" : 0.62937045004218817,
+    "p95" : 0.85320905782282352,
+    "p99" : 3.106629999820143
+  },
+  "scheduler" : {
+    "coalescedSnapshots" : 0,
+    "displayLinkActive" : false,
+    "generationReversals" : 0,
+    "inFlightFrames" : 0,
+    "lastAcceptedGeneration" : 371,
+    "lastCPUEncodeMs" : 0.19299983978271484,
+    "lastGPUCompletionMs" : 0.81598758697509766,
+    "lastGPUExecutionMs" : 0.36933331284672022,
+    "lastPresentIntervalMs" : 8.3379745483398438,
+    "lastSnapshotWaitMs" : 0.0070333480834960938,
+    "lastSubmittedGeneration" : 371,
+    "maximumInFlightFrames" : 1,
+    "pendingSnapshots" : 0,
+    "scheduler" : "queue-coalesced",
+    "submittedFrames" : 370
+  },
+  "schema_version" : 5,
+  "stages_ms" : {
+    "cpu_encode" : {
+      "p50" : 0.23698806762695312,
+      "p95" : 0.31495094299316406,
+      "p99" : 0.48196315765380859
+    },
+    "gpu_completion" : {
+      "p50" : 0.83303451538085938,
+      "p95" : 0.97799301147460938,
+      "p99" : 3.0959844589233398
+    },
+    "gpu_execution" : {
+      "p50" : 0.36916666431352496,
+      "p95" : 0.37295831134542823,
+      "p99" : 2.8176666819490492
+    },
+    "present_interval" : {
+      "p50" : 8.4209442138671875,
+      "p95" : 9.3550682067871094,
+      "p99" : 10.871052742004395
+    },
+    "snapshot_build" : {
+      "p50" : 0.0209808349609375,
+      "p95" : 0.033020973205566406,
+      "p99" : 0.048041343688964844
+    },
+    "snapshot_wait" : {
+      "p50" : 0.0079870223999023438,
+      "p95" : 0.015020370483398438,
+      "p99" : 0.023007392883300781
+    }
+  }
+}
